@@ -73,7 +73,7 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
          * @param snapshot The inventory snapshot from which to retrieve the item. Must not be null.
          * @param slot     The 0-based index of the slot to retrieve the item from.
          * @return The {@link ItemStack} located at the specified slot, or {@code null} if the slot is empty
-         *         or invalid.
+         * or invalid.
          */
         @Nullable ItemStack get(@NotNull final InventorySnapshot snapshot, int slot);
 
@@ -91,10 +91,10 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
          * Retrieves the item located at the specified 2D coordinates within the given inventory snapshot.
          *
          * @param snapshot The inventory snapshot from which to retrieve the item. Must not be null.
-         * @param x The x-coordinate (column) in the inventory.
-         * @param y The y-coordinate (row) in the inventory.
+         * @param x        The x-coordinate (column) in the inventory.
+         * @param y        The y-coordinate (row) in the inventory.
          * @return The {@link ItemStack} located at the specified coordinates, or {@code null} if the coordinates are out of
-         *         bounds or the slot is empty.
+         * bounds or the slot is empty.
          */
         @Nullable ItemStack get(@NotNull final InventorySnapshot snapshot, int x, int y);
 
@@ -122,8 +122,8 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
          * Supplying {@code null} will clear the slot.
          *
          * @param snapshot The inventory snapshot in which the slot resides. Must not be null.
-         * @param slot The 0-based index of the slot to set.
-         * @param item The {@link ItemStack} to place in the slot, or {@code null} to clear it.
+         * @param slot     The 0-based index of the slot to set.
+         * @param item     The {@link ItemStack} to place in the slot, or {@code null} to clear it.
          */
         void set(@NotNull final InventorySnapshot snapshot, int slot, @Nullable ItemStack item);
 
@@ -132,9 +132,9 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
          * Supplying {@code null} will clear the slot.
          *
          * @param snapshot The inventory snapshot in which the slot resides. Must not be null.
-         * @param x The x-coordinate (column) in the inventory.
-         * @param y The y-coordinate (row) in the inventory.
-         * @param item The {@link ItemStack} to place at the coordinates, or {@code null} to clear it.
+         * @param x        The x-coordinate (column) in the inventory.
+         * @param y        The y-coordinate (row) in the inventory.
+         * @param item     The {@link ItemStack} to place at the coordinates, or {@code null} to clear it.
          */
         void set(@NotNull final InventorySnapshot snapshot, int x, int y, @Nullable ItemStack item);
 
@@ -257,7 +257,12 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
             final ViewRenderable renderable = this.backing[i];
 
             if (renderable instanceof final EditableSlot editableSlot) {
-                this.backing[i] = new EditableSlot(this.handleRef, editableSlot.filter, this.onChange, editableSlot.onBatchChange);
+                this.backing[i] = new EditableSlot(
+                    this.handleRef,
+                    editableSlot.filter,
+                    this.onChange,
+                    editableSlot.onBatchChange
+                );
             }
         }
         return this;
@@ -280,7 +285,12 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
             final ViewRenderable renderable = this.backing[i];
 
             if (renderable instanceof final EditableSlot editableSlot) {
-                this.backing[i] = new EditableSlot(this.handleRef, editableSlot.filter, editableSlot.onChange, this.onBatchChange);
+                this.backing[i] = new EditableSlot(
+                    this.handleRef,
+                    editableSlot.filter,
+                    editableSlot.onChange,
+                    this.onBatchChange
+                );
             }
         }
         return this;
@@ -297,7 +307,12 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
             final ViewRenderable renderable = this.backing[i];
 
             if (renderable instanceof final EditableSlot editableSlot && editableSlot.filter.equals(this.filter)) {
-                this.backing[i] = new EditableSlot(this.handleRef, itemStackFilter, editableSlot.onChange, editableSlot.onBatchChange);
+                this.backing[i] = new EditableSlot(
+                    this.handleRef,
+                    itemStackFilter,
+                    editableSlot.onChange,
+                    editableSlot.onBatchChange
+                );
             }
         }
         this.filter = itemStackFilter;
@@ -374,19 +389,21 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
 
         this.handleRef.set(new ImperativeHandle(context));
 
-        context.useEffect(() -> {
-            final var binding = this.binding;
+        context.useEffect(
+            () -> {
+                final var binding = this.binding;
 
-            if (binding == null) {
-                return Runnables.doNothing();
-            }
-            final var subscription = binding.subscribe(this.handleRef.get(), this.backing.length);
+                if (binding == null) {
+                    return Runnables.doNothing();
+                }
+                final var subscription = binding.subscribe(this.handleRef.get(), this.backing.length);
 
-            return () -> binding.unsubscribe(subscription);
-        }, List.of(
-            this.backing.length,
-            this.binding == null ? "null" : this.binding.getDataSource()
-        ));
+                return () -> binding.unsubscribe(subscription);
+            }, List.of(
+                this.backing.length,
+                this.binding == null ? "null" : this.binding.getDataSource()
+            )
+        );
 
         if (!hasRendered.get()) {
             for (int i = 0; i < this.backing.length; i++) {
@@ -499,7 +516,12 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
         }
 
         @Override
-        public void set(final @NotNull InventorySnapshot snapshot, final int x, final int y, @Nullable final ItemStack item) {
+        public void set(
+            final @NotNull InventorySnapshot snapshot,
+            final int x,
+            final int y,
+            @Nullable final ItemStack item
+        ) {
             this.set(snapshot, y * VirtualContainerViewComponent.this.width + x, item);
         }
 
@@ -873,8 +895,8 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
         /**
          * Sets the item at the specified 2D coordinates within the snapshot.
          *
-         * @param x The x-coordinate (column).
-         * @param y The y-coordinate (row).
+         * @param x    The x-coordinate (column).
+         * @param y    The y-coordinate (row).
          * @param item The {@link ItemStack} to set, or {@code null} to clear.
          */
         void set(int x, int y, @Nullable ItemStack item);
@@ -1082,7 +1104,6 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
          *   <li>Apply the binding's domain-level filter (if any) in addition to any
          *       explicit {@link #filter} set on this builder</li>
          * </ul>
-
          *
          * @param binding the data binding configuration
          * @return this builder
@@ -1131,7 +1152,12 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
             final Ref<Handle> effectiveHandleRef = this.handleRef != null
                 ? this.handleRef
                 : new Ref<>(null);
-            final VirtualContainerViewComponent component = new VirtualContainerViewComponent(this.key, this.width, this.height, effectiveHandleRef);
+            final VirtualContainerViewComponent component = new VirtualContainerViewComponent(
+                this.key,
+                this.width,
+                this.height,
+                effectiveHandleRef
+            );
 
             if (this.binding != null) {
                 component.binding = this.binding;

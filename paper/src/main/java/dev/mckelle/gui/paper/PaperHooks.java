@@ -28,11 +28,11 @@ public final class PaperHooks {
      * Registers an event handler to listen for specific events occurring during the runtime
      * of the provided render context.
      *
-     * @param <T> the type of the event being handled; must extend {@link Event}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
+     * @param <T>          the type of the event being handled; must extend {@link Event}
+     * @param context      the render context in which the event handling is active; must not be null
+     * @param eventClass   the class type of the event to listen for; must not be null
      * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
-     * @param priority the priority level at which the event is handled in relation to other handlers; must not be null
+     * @param priority     the priority level at which the event is handled in relation to other handlers; must not be null
      */
     public static <T extends Event> void useEvent(
         @NotNull final RenderContext<?> context,
@@ -48,9 +48,9 @@ public final class PaperHooks {
      * during the runtime of the provided render context. This method uses a default
      * event priority of {@code EventPriority.NORMAL} and does not ignore cancelled events.
      *
-     * @param <T> the type of the event being handled; must extend {@link Event}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
+     * @param <T>          the type of the event being handled; must extend {@link Event}
+     * @param context      the render context in which the event handling is active; must not be null
+     * @param eventClass   the class type of the event to listen for; must not be null
      * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
      */
     public static <T extends Event> void useEvent(
@@ -66,11 +66,11 @@ public final class PaperHooks {
      * during the runtime of the provided render context. This method allows for
      * customization of event priority and the option to ignore cancelled events.
      *
-     * @param <T> the type of the event being handled; must extend {@link Event}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
-     * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
-     * @param priority the priority level at which the event is handled in relation to other handlers; must not be null
+     * @param <T>             the type of the event being handled; must extend {@link Event}
+     * @param context         the render context in which the event handling is active; must not be null
+     * @param eventClass      the class type of the event to listen for; must not be null
+     * @param eventHandler    the handler logic to be invoked when the specified event is triggered; must not be null
+     * @param priority        the priority level at which the event is handled in relation to other handlers; must not be null
      * @param ignoreCancelled whether to ignore events that have been cancelled; true to ignore, false otherwise
      */
     public static <T extends Event> void useEvent(
@@ -89,9 +89,9 @@ public final class PaperHooks {
      * of {@code EventPriority.NORMAL} and does not ignore cancelled events. The {@code eventHandler} will only
      * run in cases where the player associated with the event is the viewer.
      *
-     * @param <T> the type of the event being handled; must extend {@link PlayerEvent}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
+     * @param <T>          the type of the event being handled; must extend {@link PlayerEvent}
+     * @param context      the render context in which the event handling is active; must not be null
+     * @param eventClass   the class type of the event to listen for; must not be null
      * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
      */
     public static <T extends PlayerEvent> void usePlayerEvent(
@@ -108,11 +108,11 @@ public final class PaperHooks {
      * event priority and the option to ignore cancelled events. The event handler is only triggered
      * if the player associated with the event matches the viewer.
      *
-     * @param <T> the type of the event being handled; must extend {@link PlayerEvent}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
+     * @param <T>          the type of the event being handled; must extend {@link PlayerEvent}
+     * @param context      the render context in which the event handling is active; must not be null
+     * @param eventClass   the class type of the event to listen for; must not be null
      * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
-     * @param priority the priority level at which the event is handled in relation to other handlers; must not be null
+     * @param priority     the priority level at which the event is handled in relation to other handlers; must not be null
      */
     public static <T extends PlayerEvent> void usePlayerEvent(
         @NotNull final RenderContext<?> context,
@@ -129,11 +129,11 @@ public final class PaperHooks {
      * the event's priority and the option to ignore cancelled events. The event handler is only
      * triggered if the player associated with the event matches the viewer of the current render context.
      *
-     * @param <T> the type of the event being handled; must extend {@link PlayerEvent}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
-     * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
-     * @param priority the priority level at which the event is handled in relation to other handlers; must not be null
+     * @param <T>             the type of the event being handled; must extend {@link PlayerEvent}
+     * @param context         the render context in which the event handling is active; must not be null
+     * @param eventClass      the class type of the event to listen for; must not be null
+     * @param eventHandler    the handler logic to be invoked when the specified event is triggered; must not be null
+     * @param priority        the priority level at which the event is handled in relation to other handlers; must not be null
      * @param ignoreCancelled whether to ignore events that have been cancelled; true to ignore, false otherwise
      */
     public static <T extends PlayerEvent> void usePlayerEvent(
@@ -165,13 +165,13 @@ public final class PaperHooks {
      * of event priority, the option to ignore cancelled events, and filtering logic to determine
      * whether the event should trigger the handler.
      *
-     * @param <T> the type of the event being handled; must extend {@link Event}
-     * @param context the render context in which the event handling is active; must not be null
-     * @param eventClass the class type of the event to listen for; must not be null
-     * @param eventHandler the handler logic to be invoked when the specified event is triggered; must not be null
-     * @param priority the priority level at which the event is handled in relation to other handlers; must not be null
+     * @param <T>             the type of the event being handled; must extend {@link Event}
+     * @param context         the render context in which the event handling is active; must not be null
+     * @param eventClass      the class type of the event to listen for; must not be null
+     * @param eventHandler    the handler logic to be invoked when the specified event is triggered; must not be null
+     * @param priority        the priority level at which the event is handled in relation to other handlers; must not be null
      * @param ignoreCancelled whether to ignore events that have been cancelled; true to ignore, false otherwise
-     * @param filter a predicate to determine whether an event should trigger the handler; null if no filtering is required
+     * @param filter          a predicate to determine whether an event should trigger the handler; null if no filtering is required
      */
     private static <T extends Event> void useFilteredEvent(
         @NotNull final RenderContext<?> context,
@@ -185,28 +185,31 @@ public final class PaperHooks {
 
         handlerRef.set(eventHandler);
 
-        context.useEffect(() -> {
-            final Listener listener = new Listener() {};
+        context.useEffect(
+            () -> {
+                final Listener listener = new Listener() {
+                };
 
-            Bukkit.getPluginManager().registerEvent(
-                eventClass,
-                listener,
-                priority,
-                (__, event) -> {
-                    final T castedEvent = eventClass.cast(event);
+                Bukkit.getPluginManager().registerEvent(
+                    eventClass,
+                    listener,
+                    priority,
+                    (__, event) -> {
+                        final T castedEvent = eventClass.cast(event);
 
-                    if (filter != null && !filter.test(castedEvent)) {
-                        return;
-                    }
-                    handlerRef.get().accept(castedEvent);
-                },
-                context.getPlugin(),
-                ignoreCancelled
-            );
+                        if (filter != null && !filter.test(castedEvent)) {
+                            return;
+                        }
+                        handlerRef.get().accept(castedEvent);
+                    },
+                    context.getPlugin(),
+                    ignoreCancelled
+                );
 
-            return () -> {
-                HandlerList.unregisterAll(listener);
-            };
-        }, Collections.emptyList());
+                return () -> {
+                    HandlerList.unregisterAll(listener);
+                };
+            }, Collections.emptyList()
+        );
     }
 }

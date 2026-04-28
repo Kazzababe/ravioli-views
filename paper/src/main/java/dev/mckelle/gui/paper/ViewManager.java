@@ -279,7 +279,10 @@ public final class ViewManager {
 
                 reconcilerRef.set(reconciler);
                 reconciler.render();
-                this.sessions.put(player.getUniqueId(), new PlayerViewSession<D>(session, reconciler, new AtomicLong(0)));
+                this.sessions.put(
+                    player.getUniqueId(),
+                    new PlayerViewSession<D>(session, reconciler, new AtomicLong(0))
+                );
                 return;
             }
         }
@@ -354,15 +357,17 @@ public final class ViewManager {
 
             @Override
             public @NotNull TaskHandle runLater(@NotNull final Runnable task, @NotNull final Duration delay) {
-                final TaskHandle handle = ViewManager.this.scheduler.runLater(() -> {
-                    final ViewReconciler<Player> reconciler = reconcilerRef.get();
+                final TaskHandle handle = ViewManager.this.scheduler.runLater(
+                    () -> {
+                        final ViewReconciler<Player> reconciler = reconcilerRef.get();
 
-                    if (reconciler != null) {
-                        reconciler.batch(task);
-                    } else {
-                        task.run();
-                    }
-                }, delay);
+                        if (reconciler != null) {
+                            reconciler.batch(task);
+                        } else {
+                            task.run();
+                        }
+                    }, delay
+                );
 
                 session.attachSchedulerTask(handle);
 
@@ -374,15 +379,17 @@ public final class ViewManager {
 
             @Override
             public @NotNull TaskHandle runRepeating(@NotNull final Runnable task, @NotNull final Duration interval) {
-                final TaskHandle handle = ViewManager.this.scheduler.runRepeating(() -> {
-                    final ViewReconciler<Player> reconciler = reconcilerRef.get();
+                final TaskHandle handle = ViewManager.this.scheduler.runRepeating(
+                    () -> {
+                        final ViewReconciler<Player> reconciler = reconcilerRef.get();
 
-                    if (reconciler != null) {
-                        reconciler.batch(task);
-                    } else {
-                        task.run();
-                    }
-                }, interval);
+                        if (reconciler != null) {
+                            reconciler.batch(task);
+                        } else {
+                            task.run();
+                        }
+                    }, interval
+                );
 
                 session.attachSchedulerTask(handle);
 
@@ -521,12 +528,12 @@ public final class ViewManager {
                         snapshot.setItemSilently(slotIndex, newItem.clone());
                     }
                 }
-                
+
                 // Update the source inventory with what is left (or empty if all moved)
                 if (itemToMove.isEmpty()) {
-                     clickedInventory.setItem(event.getSlot(), null);
+                    clickedInventory.setItem(event.getSlot(), null);
                 } else {
-                     clickedInventory.setItem(event.getSlot(), itemToMove);
+                    clickedInventory.setItem(event.getSlot(), itemToMove);
                 }
                 // No changes occurred
                 if (newItems.isEmpty()) {
@@ -551,7 +558,10 @@ public final class ViewManager {
                             oldItems.get(slotIndex),
                             newItems.get(slotIndex),
                             snapshot,
-                            new VirtualContainerViewComponent.SnapshotHandleImpl(editableSlot.handleRef().get(), snapshot)
+                            new VirtualContainerViewComponent.SnapshotHandleImpl(
+                                editableSlot.handleRef().get(),
+                                snapshot
+                            )
                         )
                     );
                 }
@@ -645,7 +655,10 @@ public final class ViewManager {
                             beforeState.get(slotIndex),
                             entry.getValue(),
                             snapshot,
-                            new VirtualContainerViewComponent.SnapshotHandleImpl(editableSlot.handleRef().get(), snapshot)
+                            new VirtualContainerViewComponent.SnapshotHandleImpl(
+                                editableSlot.handleRef().get(),
+                                snapshot
+                            )
                         );
 
                         changesBySlot.computeIfAbsent(editableSlot, (key) -> new ArrayList<>()).add(changeEvent);
@@ -769,7 +782,9 @@ public final class ViewManager {
                             continue;
                         }
                         // Determine the specific renderable for the slot that is changing
-                        final ViewRenderable slotRenderable = playerSession.session.renderer().renderables().get(slotIndex);
+                        final ViewRenderable slotRenderable = playerSession.session.renderer()
+                            .renderables()
+                            .get(slotIndex);
 
                         // If a change is predicted for a slot that isn't editable, we must cancel the entire interaction
                         if (!(slotRenderable instanceof final EditableSlot targetSlot)) {

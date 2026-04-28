@@ -23,11 +23,13 @@ public final class VirtualInventoryView extends ProplessView {
         final Ref<VirtualContainerViewComponent.Handle> virtualContainer = context.useRef();
         final var layout = PaperComponents.layout()
             .mask("XXXXXXXXX", "X       X", "XXXXXXXXX")
-            .map('X', item(new ItemStack(Material.GRAY_STAINED_GLASS_PANE)), () -> {
-                context.getViewer().sendMessage(
-                    "Item at second spot in virtual container is " + virtualContainer.get().get(1)
-                );
-            })
+            .map(
+                'X', item(new ItemStack(Material.GRAY_STAINED_GLASS_PANE)), () -> {
+                    context.getViewer().sendMessage(
+                        "Item at second spot in virtual container is " + virtualContainer.get().get(1)
+                    );
+                }
+            )
             .build();
         final var virtual = PaperComponents.virtual()
             .size(7, 1)

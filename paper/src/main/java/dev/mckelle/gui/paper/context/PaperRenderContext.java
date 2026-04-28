@@ -34,7 +34,7 @@ import java.util.Set;
  */
 public class PaperRenderContext<D> extends RootRenderContext<Player, D, ClickContext> implements RenderContext<D> {
     private static final InventoryViewAdapter ADAPTER = InventoryViewAdapterFactory.get();
-    
+
     private final Inventory inventory;
     private final Plugin plugin;
 

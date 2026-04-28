@@ -124,7 +124,10 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
          * @param <T>     concrete type of the child component
          * @return this builder for method chaining
          */
-        @NotNull <K, T extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(@NotNull ViewComponentBase.Builder<?, T> builder, @Nullable K props);
+        @NotNull <K, T extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(
+            @NotNull ViewComponentBase.Builder<?, T> builder,
+            @Nullable K props
+        );
     }
 
     /**
@@ -240,8 +243,9 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
         final char ch,
         @NotNull final IntFunction<ViewRenderable> renderableProvider
     ) {
-        return this.map(ch, (index, x, y, builder) ->
-            builder.item(renderableProvider.apply(index))
+        return this.map(
+            ch, (index, x, y, builder) ->
+                builder.item(renderableProvider.apply(index))
         );
     }
 
@@ -260,9 +264,10 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
         @NotNull final IntFunction<ViewRenderable> renderableProvider,
         @NotNull final IntFunction<ClickHandler<V, CC>> clickHandlerProvider
     ) {
-        return this.map(ch, (index, x, y, builder) ->
-            builder.item(renderableProvider.apply(index))
-                .onClick(clickHandlerProvider.apply(index))
+        return this.map(
+            ch, (index, x, y, builder) ->
+                builder.item(renderableProvider.apply(index))
+                    .onClick(clickHandlerProvider.apply(index))
         );
     }
 
@@ -306,7 +311,11 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
      * @param <K>       props type of the child component
      * @return this container for method chaining
      */
-    public final <K> S map(final char ch, @NotNull final ViewComponentBase<V, K, ?> component, @Nullable final K props) {
+    public final <K> S map(
+        final char ch,
+        @NotNull final ViewComponentBase<V, K, ?> component,
+        @Nullable final K props
+    ) {
         return this.map(ch, (index, x, y, builder) -> builder.component(component, props));
     }
 
@@ -319,7 +328,10 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
      * @param <T>     concrete component type
      * @return this container for method chaining
      */
-    public final <K, T extends ViewComponentBase<V, K, ?>> S map(final char ch, @NotNull final ViewComponentBase.Builder<?, T> builder) {
+    public final <K, T extends ViewComponentBase<V, K, ?>> S map(
+        final char ch,
+        @NotNull final ViewComponentBase.Builder<?, T> builder
+    ) {
         return this.map(ch, (index, x, y, slot) -> slot.component(builder));
     }
 
@@ -333,7 +345,11 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
      * @param <T>     concrete component type
      * @return this container for method chaining
      */
-    public final <K, T extends ViewComponentBase<V, K, ?>> S map(final char ch, @NotNull final ViewComponentBase.Builder<?, T> builder, @Nullable final K props) {
+    public final <K, T extends ViewComponentBase<V, K, ?>> S map(
+        final char ch,
+        @NotNull final ViewComponentBase.Builder<?, T> builder,
+        @Nullable final K props
+    ) {
         return this.map(ch, (index, x, y, slot) -> slot.component(builder, props));
     }
 
@@ -431,7 +447,10 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
 
         @Override
         @SuppressWarnings("unchecked")
-        public @NotNull <K> SlotBuilder<V, C> component(@NotNull final ViewComponentBase<V, K, ?> component, @Nullable final K props) {
+        public @NotNull <K> SlotBuilder<V, C> component(
+            @NotNull final ViewComponentBase<V, K, ?> component,
+            @Nullable final K props
+        ) {
             this.component = (ViewComponentBase<V, Object, ?>) component;
             this.componentProps = props;
 
@@ -446,7 +465,10 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
         }
 
         @Override
-        public @NotNull <K, T extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(@NotNull final ViewComponentBase.Builder<?, T> builder, @Nullable final K props) {
+        public @NotNull <K, T extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(
+            @NotNull final ViewComponentBase.Builder<?, T> builder,
+            @Nullable final K props
+        ) {
             return this.component(builder.build(), props);
         }
 

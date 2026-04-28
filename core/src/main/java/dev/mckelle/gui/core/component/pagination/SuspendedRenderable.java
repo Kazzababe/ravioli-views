@@ -13,8 +13,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * A wrapper component that renders a {@link ViewRenderable} produced asynchronously, while
@@ -30,6 +33,8 @@ import java.util.function.Supplier;
  * @param <RC> render context type bound to this component
  */
 public final class SuspendedRenderable<V, CC extends IClickContext<V>, RC extends IRenderContext<V, SuspendedRenderable.Props, CC>> extends ViewComponentBase<V, SuspendedRenderable.Props, RC> {
+    private static final Logger LOGGER = Logger.getLogger(SuspendedRenderable.class.getName());
+
     private final Supplier<ViewRenderable> viewRenderableSupplier;
     private final ClickHandler<V, CC> clickHandler;
     private final Executor executor;
@@ -73,31 +78,50 @@ public final class SuspendedRenderable<V, CC extends IClickContext<V>, RC extend
     @Override
     public void render(@NotNull final RC context) {
         final Props props = Objects.requireNonNull(context.getProps());
-        final State<ViewRenderable> renderable = this.executor == null ?
-            context.useAsyncState(this.viewRenderableSupplier) :
-            context.useAsyncState(this.viewRenderableSupplier, this.executor);
+        final State<ViewRenderable> renderable = context.useState((ViewRenderable) null);
         final Ref<ViewRenderable> previousRenderable = context.useRef();
+        final Ref<Integer> requestVersion = context.useRef(0);
 
-        context.useEffect(() -> {
-            context.batch(() -> {
-                previousRenderable.set(renderable.get());
-                renderable.set(null);
+        context.useEffect(
+            () -> {
+                final ViewRenderable currentRenderable = renderable.get();
+                final int version = requestVersion.get() + 1;
 
-                if (this.executor == null) {
-                    CompletableFuture.runAsync(() ->
-                        renderable.set(this.viewRenderableSupplier.get())
-                    );
-                } else {
-                    CompletableFuture.runAsync(
-                        () -> renderable.set(this.viewRenderableSupplier.get()),
-                        this.executor
-                    );
-                }
-            });
+                context.batch(() -> {
+                    requestVersion.set(version);
 
-            return () -> {
-            };
-        }, Collections.singletonList(props.dependency));
+                    if (currentRenderable != null) {
+                        previousRenderable.set(currentRenderable);
+                    }
+                    renderable.set(null);
+                });
+
+                final CompletableFuture<ViewRenderable> future = this.executor == null ?
+                    CompletableFuture.supplyAsync(this.viewRenderableSupplier) :
+                    CompletableFuture.supplyAsync(this.viewRenderableSupplier, this.executor);
+
+                future.whenComplete((nextRenderable, error) ->
+                    context.getScheduler().run(() -> {
+                        if (!Objects.equals(requestVersion.get(), version)) {
+                            return;
+                        }
+                        if (error != null) {
+                            LOGGER.log(
+                                Level.SEVERE,
+                                "Failed to render suspended renderable.",
+                                this.unwrapAsyncFailure(error)
+                            );
+
+                            return;
+                        }
+                        renderable.set(nextRenderable);
+                    })
+                );
+
+                return () -> {
+                };
+            }, Collections.singletonList(props.dependency)
+        );
 
         if (renderable.isEmpty()) {
             if (previousRenderable.isPresent()) {
@@ -110,6 +134,15 @@ public final class SuspendedRenderable<V, CC extends IClickContext<V>, RC extend
         } else {
             context.set(0, renderable.get());
         }
+    }
+
+    private @NotNull Throwable unwrapAsyncFailure(@NotNull final Throwable throwable) {
+        Throwable current = throwable;
+
+        while (current instanceof CompletionException && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     /**
@@ -125,4 +158,3 @@ public final class SuspendedRenderable<V, CC extends IClickContext<V>, RC extend
 
     }
 }
-

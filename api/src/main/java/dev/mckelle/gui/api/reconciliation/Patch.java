@@ -30,8 +30,10 @@ public record Patch(@NotNull List<Diff> diffs) {
      * @param renderable the item to render at the slot
      * @param click      the click handler for the slot, or null if no handler
      */
-    public record Set(int slot, @NotNull ViewRenderable renderable,
-                      @Nullable ClickHandler<?, ?> click) implements Diff {
+    public record Set(
+        int slot, @NotNull ViewRenderable renderable,
+        @Nullable ClickHandler<?, ?> click
+    ) implements Diff {
     }
 
     /**

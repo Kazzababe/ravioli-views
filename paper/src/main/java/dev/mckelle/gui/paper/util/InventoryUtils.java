@@ -192,7 +192,9 @@ public final class InventoryUtils {
                 if (player.getGameMode() == GameMode.CREATIVE) {
                     return currentItem;
                 }
-                final int spaceOnCursor = cursorItem == null ? currentItem.getMaxStackSize() : cursorItem.getMaxStackSize() - cursorItem.getAmount();
+                final int spaceOnCursor = cursorItem == null ?
+                    currentItem.getMaxStackSize() :
+                    cursorItem.getMaxStackSize() - cursorItem.getAmount();
                 final int amountToMove = Math.min(spaceOnCursor, currentItem.getAmount());
                 final int amountToLeave = currentItem.getAmount() - amountToMove;
 

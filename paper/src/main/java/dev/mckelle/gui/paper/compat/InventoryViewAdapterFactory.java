@@ -27,12 +27,14 @@ public final class InventoryViewAdapterFactory {
 
             if (major == 1 && minor == 20) {
                 // Paper 1.20.x - InventoryView is an abstract class
-                final Class<?> adapterClass = Class.forName("dev.mckelle.gui.paper.compat.v1_20.InventoryViewAdapter_1_20");
+                final Class<?> adapterClass = Class.forName(
+                    "dev.mckelle.gui.paper.compat.v1_20.InventoryViewAdapter_1_20");
 
                 adapter = (InventoryViewAdapter) adapterClass.getDeclaredConstructor().newInstance();
             } else if (major == 1 && minor >= 21) {
                 // Paper 1.21+ - InventoryView is an interface
-                final Class<?> adapterClass = Class.forName("dev.mckelle.gui.paper.compat.v1_21.InventoryViewAdapter_1_21");
+                final Class<?> adapterClass = Class.forName(
+                    "dev.mckelle.gui.paper.compat.v1_21.InventoryViewAdapter_1_21");
 
                 adapter = (InventoryViewAdapter) adapterClass.getDeclaredConstructor().newInstance();
             } else {
@@ -48,7 +50,7 @@ public final class InventoryViewAdapterFactory {
         if (adapter == null) {
             throw new IllegalStateException(
                 "Failed to load InventoryViewAdapter for Minecraft version " + minecraftVersion +
-                ". Make sure the appropriate version adapter module is included in your build.",
+                    ". Make sure the appropriate version adapter module is included in your build.",
                 error
             );
         }

@@ -3,9 +3,12 @@ package dev.mckelle.gui.paper.component.container;
 import dev.mckelle.gui.api.component.ViewComponentBase;
 import dev.mckelle.gui.api.interaction.ClickHandler;
 import dev.mckelle.gui.api.state.Ref;
+import dev.mckelle.gui.paper.PaperComponents;
 import dev.mckelle.gui.paper.context.ClickContext;
 import dev.mckelle.gui.paper.context.RenderContext;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -110,9 +113,22 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
         @Nullable final Executor renderExecutor,
         @NotNull final RefreshBehavior refreshBehavior,
         final boolean useSuspendedRenderables,
+        @Nullable final dev.mckelle.gui.core.component.PaginatedContainerViewComponent.CellErrorRenderer<T> errorRenderer,
         @NotNull final String[] mask
     ) {
-        super(key, loader, renderer, clickMapper, handleRef, loaderExecutor, renderExecutor, refreshBehavior, useSuspendedRenderables, mask);
+        super(
+            key,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            refreshBehavior,
+            useSuspendedRenderables,
+            errorRenderer,
+            mask
+        );
     }
 
     /**
@@ -168,7 +184,18 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
         @Nullable final Executor renderExecutor,
         @NotNull final RefreshBehavior refreshBehavior
     ) {
-        super(key, width, height, loader, renderer, clickMapper, handleRef, loaderExecutor, renderExecutor, refreshBehavior);
+        super(
+            key,
+            width,
+            height,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            refreshBehavior
+        );
     }
 
     /**
@@ -211,6 +238,7 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
         private PaginatedContainerViewComponent.DataLoader<T> loader;
         private CellRenderer<Player, T> renderer;
         private PaginatedContainerViewComponent.CellClick<Player, T, ClickContext> clickMapper;
+        private dev.mckelle.gui.core.component.PaginatedContainerViewComponent.CellErrorRenderer<T> errorRenderer;
         private Ref<Handle> handleRef;
         private String[] mask;
         private Integer width;
@@ -260,6 +288,18 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
          */
         public @NotNull Builder<T> clickMapper(@Nullable final PaginatedContainerViewComponent.CellClick<Player, T, ClickContext> mapper) {
             this.clickMapper = mapper;
+
+            return this;
+        }
+
+        /**
+         * Sets the fallback renderer used when a cell renderer throws.
+         *
+         * @param errorRenderer fallback renderer, or {@code null} to use the default Paper error item
+         * @return this builder
+         */
+        public @NotNull Builder<T> errorRenderer(@Nullable final dev.mckelle.gui.core.component.PaginatedContainerViewComponent.CellErrorRenderer<T> errorRenderer) {
+            this.errorRenderer = errorRenderer;
 
             return this;
         }
@@ -469,6 +509,10 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
                 throw new IllegalStateException("handleRef is required");
             }
             final RefreshBehavior behavior = this.refreshBehavior == null ? RefreshBehavior.KEEP : this.refreshBehavior;
+            final dev.mckelle.gui.core.component.PaginatedContainerViewComponent.CellErrorRenderer<T> errorRenderer =
+                this.errorRenderer == null ?
+                    defaultCellErrorRenderer() :
+                    this.errorRenderer;
             if (this.mask != null) {
                 final PaginatedContainerViewComponent<T> component = new PaginatedContainerViewComponent<>(
                     this.key,
@@ -480,6 +524,7 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
                     this.renderExecutor,
                     behavior,
                     this.useSuspendedRenderables,
+                    errorRenderer,
                     this.mask.clone()
                 );
                 for (final var entry : this.componentMappings.entrySet()) {
@@ -503,6 +548,7 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
                     this.renderExecutor,
                     behavior,
                     this.useSuspendedRenderables,
+                    errorRenderer,
                     rectMask
                 );
                 for (final var entry : this.componentMappings.entrySet()) {
@@ -535,7 +581,10 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
          * @param <K>       props type of the child component
          * @return this builder
          */
-        public <K> @NotNull Builder<T> component(final char ch, @NotNull final ViewComponentBase<Player, K, ?> component) {
+        public <K> @NotNull Builder<T> component(
+            final char ch,
+            @NotNull final ViewComponentBase<Player, K, ?> component
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(component));
         }
 
@@ -548,7 +597,11 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
          * @param <K>       props type of the child component
          * @return this builder
          */
-        public <K> @NotNull Builder<T> component(final char ch, @NotNull final ViewComponentBase<Player, K, ?> component, @Nullable final K props) {
+        public <K> @NotNull Builder<T> component(
+            final char ch,
+            @NotNull final ViewComponentBase<Player, K, ?> component,
+            @Nullable final K props
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(component, props));
         }
 
@@ -561,7 +614,10 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
          * @param <X>     concrete component type
          * @return this builder
          */
-        public <K, X extends ViewComponentBase<Player, K, ?>> @NotNull Builder<T> component(final char ch, @NotNull final ViewComponentBase.Builder<?, X> builder) {
+        public <K, X extends ViewComponentBase<Player, K, ?>> @NotNull Builder<T> component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, X> builder
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(builder));
         }
 
@@ -575,7 +631,11 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
          * @param <X>     concrete component type
          * @return this builder
          */
-        public <K, X extends ViewComponentBase<Player, K, ?>> @NotNull Builder<T> component(final char ch, @NotNull final ViewComponentBase.Builder<?, X> builder, @Nullable final K props) {
+        public <K, X extends ViewComponentBase<Player, K, ?>> @NotNull Builder<T> component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, X> builder,
+            @Nullable final K props
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(builder, props));
         }
 
@@ -598,6 +658,10 @@ public final class PaginatedContainerViewComponent<T> extends dev.mckelle.gui.co
             java.util.Arrays.fill(mask, rowString);
 
             return mask;
+        }
+
+        private static <T> @NotNull dev.mckelle.gui.core.component.PaginatedContainerViewComponent.CellErrorRenderer<T> defaultCellErrorRenderer() {
+            return (value, index, error) -> PaperComponents.item(new ItemStack(Material.AIR));
         }
     }
 }

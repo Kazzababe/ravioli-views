@@ -183,7 +183,7 @@ public final class PaperInventoryRenderer<D> extends AbstractInventoryRenderer<P
                 final int slot = set.slot();
                 final ViewRenderable renderable = set.renderable();
                 final ClickHandler<?, ?> click = set.click();
-                
+
                 if (renderable instanceof VirtualContainerViewComponent.EditableSlot) {
                     this.renderables.put(slot, renderable);
                     this.clickMap.remove(slot);

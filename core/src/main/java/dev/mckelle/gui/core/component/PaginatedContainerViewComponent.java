@@ -22,9 +22,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * A generic paginated container where a data-loader supplies items for each page.
@@ -39,6 +43,8 @@ import java.util.function.BiConsumer;
  * @param <RC> The render context type.
  */
 public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, RC extends IRenderContext<V, Void, CC>> extends ViewComponentBase<V, Void, RC> {
+    private static final Logger LOGGER = Logger.getLogger(PaginatedContainerViewComponent.class.getName());
+
     /**
      * Controls how the container behaves visually while a refresh/page-load is in progress.
      */
@@ -121,7 +127,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
          * @param <X>     concrete component type
          * @return this builder
          */
-        @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(@NotNull ViewComponentBase.Builder<?, X> builder, @Nullable K props);
+        @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(
+            @NotNull ViewComponentBase.Builder<?, X> builder,
+            @Nullable K props
+        );
     }
 
     /**
@@ -255,7 +264,7 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
          * Force the data loader to refetch it's contents.
          */
         void refresh();
-        
+
         /**
          * Checks if the previous page is available.
          *
@@ -293,6 +302,24 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         @NotNull ViewRenderable render(@NotNull T value, int index);
     }
 
+    /**
+     * Produces a fallback renderable when {@link CellRenderer} throws for a cell.
+     *
+     * @param <T> item type
+     */
+    @FunctionalInterface
+    public interface CellErrorRenderer<T> {
+        /**
+         * Produces a fallback renderable for a failed cell render.
+         *
+         * @param value the item model that failed to render
+         * @param index the 0-based index of the item on the current page
+         * @param error the failure that was thrown while rendering the cell
+         * @return fallback renderable to display instead of leaving the slot blank
+         */
+        @NotNull ViewRenderable render(@NotNull T value, int index, @NotNull Throwable error);
+    }
+
     private final String[] mask;
     /**
      * Cached list of slot coordinates (x, y) where items may be rendered.
@@ -308,6 +335,7 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
     private final Executor renderExecutor;
     private final RefreshBehavior refreshBehavior;
     private final boolean useSuspendedRenderables;
+    private final CellErrorRenderer<T> errorRenderer;
     private final Map<Character, List<SlotConfigurer<V, CC>>> componentConfigurers = new HashMap<>();
 
     /**
@@ -335,7 +363,18 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         @Nullable final Executor renderExecutor,
         @NotNull final String... mask
     ) {
-        this(key, loader, renderer, clickMapper, handleRef, loaderExecutor, renderExecutor, RefreshBehavior.KEEP, true, mask);
+        this(
+            key,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            RefreshBehavior.KEEP,
+            true,
+            mask
+        );
     }
 
     /**
@@ -362,7 +401,18 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         @NotNull final RefreshBehavior refreshBehavior,
         @NotNull final String... mask
     ) {
-        this(key, loader, renderer, clickMapper, handleRef, loaderExecutor, renderExecutor, refreshBehavior, true, mask);
+        this(
+            key,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            refreshBehavior,
+            true,
+            mask
+        );
     }
 
     /**
@@ -410,6 +460,49 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         final boolean useSuspendedRenderables,
         @NotNull final String[] mask
     ) {
+        this(
+            key,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            refreshBehavior,
+            useSuspendedRenderables,
+            null,
+            mask
+        );
+    }
+
+    /**
+     * Internal constructor with full control over pagination options and cell render fallbacks.
+     *
+     * @param key                     The key for the component.
+     * @param loader                  data loader (page, pageSize, callback)
+     * @param renderer                per-cell item renderer
+     * @param clickMapper             optional per-item click mapper
+     * @param handleRef               ref that will receive the pagination handle
+     * @param loaderExecutor          optional executor to run the data loader (inline if {@code null})
+     * @param renderExecutor          optional executor to run the render (inline if {@code null})
+     * @param refreshBehavior         behavior to use while a refresh/page-load is in progress
+     * @param useSuspendedRenderables {@code true} to wrap cells in SuspendedRenderable, {@code false} to render synchronously
+     * @param errorRenderer           optional fallback renderer for cell render failures
+     * @param mask                    character mask rows
+     */
+    protected PaginatedContainerViewComponent(
+        @Nullable final String key,
+        @NotNull final DataLoader<T> loader,
+        @NotNull final CellRenderer<V, T> renderer,
+        @Nullable final CellClick<V, T, CC> clickMapper,
+        @NotNull final Ref<Handle> handleRef,
+        @Nullable final Executor loaderExecutor,
+        @Nullable final Executor renderExecutor,
+        @NotNull final RefreshBehavior refreshBehavior,
+        final boolean useSuspendedRenderables,
+        @Nullable final CellErrorRenderer<T> errorRenderer,
+        @NotNull final String[] mask
+    ) {
         super(key);
 
         if (mask.length == 0) {
@@ -432,6 +525,7 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         this.renderExecutor = renderExecutor;
         this.refreshBehavior = refreshBehavior == null ? RefreshBehavior.KEEP : refreshBehavior;
         this.useSuspendedRenderables = useSuspendedRenderables;
+        this.errorRenderer = errorRenderer;
     }
 
     /**
@@ -458,21 +552,31 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         @Nullable final Executor loaderExecutor,
         @Nullable final Executor renderExecutor
     ) {
-        this(key, loader, renderer, clickMapper, handleRef, loaderExecutor, renderExecutor, RefreshBehavior.KEEP, rectMask(width, height));
+        this(
+            key,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            RefreshBehavior.KEEP,
+            rectMask(width, height)
+        );
     }
 
     /**
      * Convenience rectangular constructor with optional click mapper, executor, and explicit refresh behavior.
      *
-     * @param key            The key for the component.
-     * @param width          number of columns
-     * @param height         number of rows
-     * @param loader         data loader (page, pageSize, callback)
-     * @param renderer       per-cell item renderer
-     * @param clickMapper    optional per-item click mapper
-     * @param handleRef      ref that will receive the pagination handle
-     * @param loaderExecutor optional executor to run the data loader (inline if {@code null})
-     * @param renderExecutor optional executor to run the render (inline if {@code null})
+     * @param key             The key for the component.
+     * @param width           number of columns
+     * @param height          number of rows
+     * @param loader          data loader (page, pageSize, callback)
+     * @param renderer        per-cell item renderer
+     * @param clickMapper     optional per-item click mapper
+     * @param handleRef       ref that will receive the pagination handle
+     * @param loaderExecutor  optional executor to run the data loader (inline if {@code null})
+     * @param renderExecutor  optional executor to run the render (inline if {@code null})
      * @param refreshBehavior behavior to use while a refresh/page-load is in progress
      */
     public PaginatedContainerViewComponent(
@@ -487,7 +591,17 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         @Nullable final Executor renderExecutor,
         @NotNull final RefreshBehavior refreshBehavior
     ) {
-        this(key, loader, renderer, clickMapper, handleRef, loaderExecutor, renderExecutor, refreshBehavior, rectMask(width, height));
+        this(
+            key,
+            loader,
+            renderer,
+            clickMapper,
+            handleRef,
+            loaderExecutor,
+            renderExecutor,
+            refreshBehavior,
+            rectMask(width, height)
+        );
     }
 
     /**
@@ -681,13 +795,13 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
             final int x = pos[0];
             final int y = pos[1];
             final T value = data.get(i);
-            
+
             if (this.useSuspendedRenderables || this.renderExecutor != null) {
                 context.set(
                     x,
                     y,
                     new SuspendedRenderable<>(
-                        () -> this.renderer.render(value, index),
+                        () -> this.renderCell(value, index),
                         this.clickMapper == null ?
                             null :
                             this.clickMapper.onClick(value, index),
@@ -696,7 +810,7 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
                     new SuspendedRenderable.Props(value)
                 );
             } else {
-                final ViewRenderable renderable = this.renderer.render(value, index);
+                final ViewRenderable renderable = this.renderCell(value, index);
 
                 if (this.clickMapper == null) {
                     context.set(x, y, renderable);
@@ -713,6 +827,55 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         }
     }
 
+    private @NotNull ViewRenderable renderCell(@NotNull final T value, final int index) {
+        try {
+            return Objects.requireNonNull(this.renderer.render(value, index), "renderer returned null");
+        } catch (final Throwable throwable) {
+            final Throwable failure = this.unwrapFailure(throwable);
+
+            LOGGER.log(
+                Level.SEVERE,
+                "Failed to render paginated cell at index " + index + " for value " + value + ".",
+                failure
+            );
+
+            if (this.errorRenderer != null) {
+                try {
+                    return Objects.requireNonNull(
+                        this.errorRenderer.render(value, index, failure),
+                        "errorRenderer returned null"
+                    );
+                } catch (final Throwable fallbackFailure) {
+                    LOGGER.log(
+                        Level.SEVERE,
+                        "Failed to render paginated cell fallback at index " + index + " for value " + value + ".",
+                        this.unwrapFailure(fallbackFailure)
+                    );
+                }
+            }
+            throw this.propagate(failure);
+        }
+    }
+
+    private @NotNull Throwable unwrapFailure(@NotNull final Throwable throwable) {
+        Throwable current = throwable;
+
+        while (current instanceof CompletionException && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    private @NotNull RuntimeException propagate(@NotNull final Throwable throwable) {
+        if (throwable instanceof RuntimeException runtimeException) {
+            return runtimeException;
+        }
+        if (throwable instanceof Error error) {
+            throw error;
+        }
+        return new IllegalStateException("Failed to render paginated cell.", throwable);
+    }
+
     /**
      * Maps a character to a component configurer that will render a child component at each occurrence.
      * Adding a mapping reserves that character from being used for item slots.
@@ -721,7 +884,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
      * @param configurer component slot configurer
      * @return this container for chaining
      */
-    public final PaginatedContainerViewComponent<V, T, CC, RC> map(final char ch, @NotNull final SlotConfigurer<V, CC> configurer) {
+    public final PaginatedContainerViewComponent<V, T, CC, RC> map(
+        final char ch,
+        @NotNull final SlotConfigurer<V, CC> configurer
+    ) {
         this.componentConfigurers.computeIfAbsent(ch, k -> new ArrayList<>()).add(configurer);
         this.recomputeSlots();
 
@@ -736,7 +902,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
      * @param <K>       props type of the child component
      * @return this container for chaining
      */
-    public final <K> PaginatedContainerViewComponent<V, T, CC, RC> map(final char ch, @NotNull final ViewComponentBase<V, K, ?> component) {
+    public final <K> PaginatedContainerViewComponent<V, T, CC, RC> map(
+        final char ch,
+        @NotNull final ViewComponentBase<V, K, ?> component
+    ) {
         return this.map(ch, (index, x, y, slot) -> slot.component(component));
     }
 
@@ -749,7 +918,11 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
      * @param <K>       props type of the child component
      * @return this container for chaining
      */
-    public final <K> PaginatedContainerViewComponent<V, T, CC, RC> map(final char ch, @NotNull final ViewComponentBase<V, K, ?> component, @Nullable final K props) {
+    public final <K> PaginatedContainerViewComponent<V, T, CC, RC> map(
+        final char ch,
+        @NotNull final ViewComponentBase<V, K, ?> component,
+        @Nullable final K props
+    ) {
         return this.map(ch, (index, x, y, slot) -> slot.component(component, props));
     }
 
@@ -762,7 +935,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
      * @param <X>     concrete component type
      * @return this container for chaining
      */
-    public final <K, X extends ViewComponentBase<V, K, ?>> PaginatedContainerViewComponent<V, T, CC, RC> map(final char ch, @NotNull final ViewComponentBase.Builder<?, X> builder) {
+    public final <K, X extends ViewComponentBase<V, K, ?>> PaginatedContainerViewComponent<V, T, CC, RC> map(
+        final char ch,
+        @NotNull final ViewComponentBase.Builder<?, X> builder
+    ) {
         return this.map(ch, (index, x, y, slot) -> slot.component(builder));
     }
 
@@ -776,7 +952,11 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
      * @param <X>     concrete component type
      * @return this container for chaining
      */
-    public final <K, X extends ViewComponentBase<V, K, ?>> PaginatedContainerViewComponent<V, T, CC, RC> map(final char ch, @NotNull final ViewComponentBase.Builder<?, X> builder, @Nullable final K props) {
+    public final <K, X extends ViewComponentBase<V, K, ?>> PaginatedContainerViewComponent<V, T, CC, RC> map(
+        final char ch,
+        @NotNull final ViewComponentBase.Builder<?, X> builder,
+        @Nullable final K props
+    ) {
         return this.map(ch, (index, x, y, slot) -> slot.component(builder, props));
     }
 
@@ -811,7 +991,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
 
         @Override
         @SuppressWarnings("unchecked")
-        public @NotNull <K> SlotBuilder<V, C> component(@NotNull final ViewComponentBase<V, K, ?> component, @Nullable final K props) {
+        public @NotNull <K> SlotBuilder<V, C> component(
+            @NotNull final ViewComponentBase<V, K, ?> component,
+            @Nullable final K props
+        ) {
             this.context.set(this.x, this.y, (ViewComponentBase<V, Object, ?>) component, props);
 
             return this;
@@ -823,7 +1006,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
         }
 
         @Override
-        public @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(@NotNull final ViewComponentBase.Builder<?, X> builder, @Nullable final K props) {
+        public @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(
+            @NotNull final ViewComponentBase.Builder<?, X> builder,
+            @Nullable final K props
+        ) {
             return this.component(builder.build(), props);
         }
     }

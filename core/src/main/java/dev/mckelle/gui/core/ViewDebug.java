@@ -41,7 +41,7 @@ public final class ViewDebug {
 
     static void log(@NotNull final String message) {
         final RenderDebugOptions options = OPTIONS.get();
-        
+
         Objects.requireNonNull(options.logger(), "logger").accept(message);
     }
 }

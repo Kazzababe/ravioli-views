@@ -40,21 +40,23 @@ public final class SimpleCounterView extends ProplessView {
             );
         });
 
-        context.set(0, PaperComponents.item(itemStack), () -> {
-            if (!cooldown.isReady()) {
-                context.getViewer().sendMessage("Cooldown is not ready!");
+        context.set(
+            0, PaperComponents.item(itemStack), () -> {
+                if (!cooldown.isReady()) {
+                    context.getViewer().sendMessage("Cooldown is not ready!");
 
-                return;
+                    return;
+                }
+                cooldown.trigger();
+                count.set(count.get() + 1);
+
+                context.getViewer().playSound(
+                    context.getViewer().getLocation(),
+                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                    0.25f,
+                    1.0f
+                );
             }
-            cooldown.trigger();
-            count.set(count.get() + 1);
-
-            context.getViewer().playSound(
-                context.getViewer().getLocation(),
-                Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
-                0.25f,
-                1.0f
-            );
-        });
+        );
     }
 }

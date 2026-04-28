@@ -109,7 +109,11 @@ public final class LayoutContainerViewComponent extends dev.mckelle.gui.core.com
          * @param onClick    a runnable to execute on click
          * @return this builder
          */
-        public @NotNull Builder map(final char ch, @NotNull final ViewRenderable renderable, @NotNull final Runnable onClick) {
+        public @NotNull Builder map(
+            final char ch,
+            @NotNull final ViewRenderable renderable,
+            @NotNull final Runnable onClick
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.item(renderable).onClick((ctx) -> onClick.run()));
         }
 
@@ -121,7 +125,11 @@ public final class LayoutContainerViewComponent extends dev.mckelle.gui.core.com
          * @param onClick    a consumer invoked with the {@link ClickContext}
          * @return this builder
          */
-        public @NotNull Builder map(final char ch, @NotNull final ViewRenderable renderable, @NotNull final Consumer<ClickContext> onClick) {
+        public @NotNull Builder map(
+            final char ch,
+            @NotNull final ViewRenderable renderable,
+            @NotNull final Consumer<ClickContext> onClick
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.item(renderable).onClick(onClick::accept));
         }
 
@@ -144,8 +152,15 @@ public final class LayoutContainerViewComponent extends dev.mckelle.gui.core.com
          * @param onClickByIndex provider of a click handler (via {@code Consumer<ClickContext>}) by occurrence index
          * @return this builder
          */
-        public @NotNull Builder map(final char ch, @NotNull final IntFunction<ViewRenderable> renderable, @NotNull final Function<Integer, Consumer<ClickContext>> onClickByIndex) {
-            return this.map(ch, (index, x, y, slot) -> slot.item(renderable.apply(index)).onClick(onClickByIndex.apply(index)::accept));
+        public @NotNull Builder map(
+            final char ch,
+            @NotNull final IntFunction<ViewRenderable> renderable,
+            @NotNull final Function<Integer, Consumer<ClickContext>> onClickByIndex
+        ) {
+            return this.map(
+                ch,
+                (index, x, y, slot) -> slot.item(renderable.apply(index)).onClick(onClickByIndex.apply(index)::accept)
+            );
         }
 
         /**
@@ -183,7 +198,11 @@ public final class LayoutContainerViewComponent extends dev.mckelle.gui.core.com
          * @param <K>       props type of the child component
          * @return this builder
          */
-        public <K> @NotNull Builder component(final char ch, @NotNull final ViewComponentBase<Player, K, ?> component, @Nullable final K props) {
+        public <K> @NotNull Builder component(
+            final char ch,
+            @NotNull final ViewComponentBase<Player, K, ?> component,
+            @Nullable final K props
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(component, props));
         }
 
@@ -196,7 +215,10 @@ public final class LayoutContainerViewComponent extends dev.mckelle.gui.core.com
          * @param <T>     concrete component type
          * @return this builder
          */
-        public <K, T extends ViewComponentBase<Player, K, ?>> @NotNull Builder component(final char ch, @NotNull final ViewComponentBase.Builder<?, T> builder) {
+        public <K, T extends ViewComponentBase<Player, K, ?>> @NotNull Builder component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, T> builder
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(builder));
         }
 
@@ -210,7 +232,11 @@ public final class LayoutContainerViewComponent extends dev.mckelle.gui.core.com
          * @param <T>     concrete component type
          * @return this builder
          */
-        public <K, T extends ViewComponentBase<Player, K, ?>> @NotNull Builder component(final char ch, @NotNull final ViewComponentBase.Builder<?, T> builder, @Nullable final K props) {
+        public <K, T extends ViewComponentBase<Player, K, ?>> @NotNull Builder component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, T> builder,
+            @Nullable final K props
+        ) {
             return this.map(ch, (index, x, y, slot) -> slot.component(builder, props));
         }
 

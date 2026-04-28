@@ -67,7 +67,8 @@ public final class PaginatedView extends View<Object> {
             3,
             item(new ItemStack(Material.ARROW)),
             (click) -> {
-                context.getViewer().sendMessage("Try go previous, current page = " + paginationHandle.get().currentPage());
+                context.getViewer()
+                    .sendMessage("Try go previous, current page = " + paginationHandle.get().currentPage());
                 paginationHandle.get().previous();
             }
         );

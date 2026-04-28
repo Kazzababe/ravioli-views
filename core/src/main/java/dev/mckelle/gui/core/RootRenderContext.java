@@ -29,11 +29,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Root implementation of the render context that manages the complete rendering lifecycle.
@@ -48,6 +51,8 @@ import java.util.function.Supplier;
  * @param <C> the click context type
  */
 public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implements IRenderContext<V, D, C> {
+    private static final Logger LOGGER = Logger.getLogger(RootRenderContext.class.getName());
+
     private final int width;
     private final int height;
     private final Map<String, List<State<?>>> stateMap;
@@ -236,7 +241,10 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
      * {@inheritDoc}
      */
     @Override
-    public @NotNull <T> Ref<T> useAsyncRef(@NotNull final Supplier<T> defaultValueSupplier, @NotNull final Executor executor) {
+    public @NotNull <T> Ref<T> useAsyncRef(
+        @NotNull final Supplier<T> defaultValueSupplier,
+        @NotNull final Executor executor
+    ) {
         final Ref<T> ref = this.useRef((T) null);
 
         CompletableFuture
@@ -259,7 +267,16 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
 
             CompletableFuture
                 .supplyAsync(defaultValueSupplier)
-                .thenAcceptAsync(state::set, this.scheduler::run);
+                .whenCompleteAsync(
+                    (value, error) -> {
+                        if (error != null) {
+                            LOGGER.log(Level.SEVERE, "Failed to resolve async state.", this.unwrapAsyncFailure(error));
+
+                            return;
+                        }
+                        state.set(value);
+                    }, this.scheduler::run
+                );
         }
         return state;
     }
@@ -268,7 +285,10 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
      * {@inheritDoc}
      */
     @Override
-    public @NotNull <T> State<T> useAsyncState(@NotNull final Supplier<T> defaultValueSupplier, @NotNull final Executor executor) {
+    public @NotNull <T> State<T> useAsyncState(
+        @NotNull final Supplier<T> defaultValueSupplier,
+        @NotNull final Executor executor
+    ) {
         final State<T> state = this.useState((T) null);
         final Ref<Boolean> tried = this.useRef(false); // Needed to prevent re-instantiation of new futures
 
@@ -277,7 +297,16 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
 
             CompletableFuture
                 .supplyAsync(defaultValueSupplier, executor)
-                .thenAcceptAsync(state::set, this.scheduler::run);
+                .whenCompleteAsync(
+                    (value, error) -> {
+                        if (error != null) {
+                            LOGGER.log(Level.SEVERE, "Failed to resolve async state.", this.unwrapAsyncFailure(error));
+
+                            return;
+                        }
+                        state.set(value);
+                    }, this.scheduler::run
+                );
         }
         return state;
     }
@@ -354,7 +383,8 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
         this.resetCursor();
 
         try {
-            this.createChildContext(props, x, y, component.getWidth(), component.getHeight()).renderComponent(component);
+            this.createChildContext(props, x, y, component.getWidth(), component.getHeight())
+                .renderComponent(component);
         } finally {
             this.pathStack.pop();
             this.overlayCounters.remove(basePath);
@@ -379,17 +409,24 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
      * {@inheritDoc}
      */
     @Override
-    public void set(final int x, final int y, @NotNull final ViewRenderable renderable, @NotNull final ClickHandler<V, C> clickHandler) {
+    public void set(
+        final int x,
+        final int y,
+        @NotNull final ViewRenderable renderable,
+        @NotNull final ClickHandler<V, C> clickHandler
+    ) {
         final int slot = this.rootSlot(x, y);
 
         if (slot == -1) {
             return;
         }
         this.renderables.put(slot, renderable);
-        this.clicks.merge(slot, clickHandler, (clickHandlerA, clickHandlerB) -> (context) -> {
-            clickHandlerA.accept(context);
-            clickHandlerB.accept(context);
-        });
+        this.clicks.merge(
+            slot, clickHandler, (clickHandlerA, clickHandlerB) -> (context) -> {
+                clickHandlerA.accept(context);
+                clickHandlerB.accept(context);
+            }
+        );
     }
 
     /**
@@ -404,12 +441,18 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
      * {@inheritDoc}
      */
     @Override
-    public void set(final int slot, @NotNull final ViewRenderable renderable, @NotNull final ClickHandler<V, C> clickHandler) {
+    public void set(
+        final int slot,
+        @NotNull final ViewRenderable renderable,
+        @NotNull final ClickHandler<V, C> clickHandler
+    ) {
         this.renderables.put(slot, renderable);
-        this.clicks.merge(slot, clickHandler, (clickHandlerA, clickHandlerB) -> (context) -> {
-            clickHandlerA.accept(context);
-            clickHandlerB.accept(context);
-        });
+        this.clicks.merge(
+            slot, clickHandler, (clickHandlerA, clickHandlerB) -> (context) -> {
+                clickHandlerA.accept(context);
+                clickHandlerB.accept(context);
+            }
+        );
     }
 
     /**
@@ -575,6 +618,15 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
      */
     private @NotNull String currentPath() {
         return String.join("/", this.pathStack);
+    }
+
+    private @NotNull Throwable unwrapAsyncFailure(@NotNull final Throwable throwable) {
+        Throwable current = throwable;
+
+        while (current instanceof CompletionException && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     /**
@@ -797,7 +849,10 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
          * {@inheritDoc}
          */
         @Override
-        public @NotNull <T> Ref<T> useAsyncRef(@NotNull final Supplier<T> defaultValueSupplier, @NotNull final Executor executor) {
+        public @NotNull <T> Ref<T> useAsyncRef(
+            @NotNull final Supplier<T> defaultValueSupplier,
+            @NotNull final Executor executor
+        ) {
             return RootRenderContext.this.useAsyncRef(defaultValueSupplier, executor);
         }
 
@@ -813,7 +868,10 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
          * {@inheritDoc}
          */
         @Override
-        public @NotNull <T> State<T> useAsyncState(@NotNull final Supplier<T> defaultValueSupplier, @NotNull final Executor executor) {
+        public @NotNull <T> State<T> useAsyncState(
+            @NotNull final Supplier<T> defaultValueSupplier,
+            @NotNull final Executor executor
+        ) {
             return RootRenderContext.this.useAsyncState(defaultValueSupplier, executor);
         }
 
@@ -873,7 +931,12 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
          * {@inheritDoc}
          */
         @Override
-        public <L> void set(final int x, final int y, @NotNull final ViewComponentBase<V, L, ?> component, @Nullable final L props) {
+        public <L> void set(
+            final int x,
+            final int y,
+            @NotNull final ViewComponentBase<V, L, ?> component,
+            @Nullable final L props
+        ) {
             if (this.inBounds(x, y)) {
                 RootRenderContext.this.set(this.mapX(x), this.mapY(y), component, props);
             }
@@ -893,7 +956,12 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
          * {@inheritDoc}
          */
         @Override
-        public void set(final int x, final int y, @NotNull final ViewRenderable renderable, @NotNull final ClickHandler<V, C> clickHandler) {
+        public void set(
+            final int x,
+            final int y,
+            @NotNull final ViewRenderable renderable,
+            @NotNull final ClickHandler<V, C> clickHandler
+        ) {
             if (this.inBounds(x, y)) {
                 RootRenderContext.this.set(this.mapX(x), this.mapY(y), renderable, clickHandler);
             }
@@ -915,7 +983,11 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
          * {@inheritDoc}
          */
         @Override
-        public void set(final int slot, @NotNull final ViewRenderable renderable, @NotNull final ClickHandler<V, C> clickHandler) {
+        public void set(
+            final int slot,
+            @NotNull final ViewRenderable renderable,
+            @NotNull final ClickHandler<V, C> clickHandler
+        ) {
             final int root = this.mapSlot(slot);
 
             if (root != -1) {

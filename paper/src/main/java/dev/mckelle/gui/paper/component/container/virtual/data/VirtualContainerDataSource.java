@@ -65,8 +65,8 @@ public interface VirtualContainerDataSource<T> {
     /**
      * Sets the item at the given index. Passing {@code null} clears the slot.
      *
-     * @param index the zero-based index
-     * @param item  the item to set, or {@code null} to clear
+     * @param index  the zero-based index
+     * @param item   the item to set, or {@code null} to clear
      * @param notify whether to notify subscribers of the change. Should essentially always be {@code true} but
      *               internally we do, for instance, not want to refire notifications.
      */
