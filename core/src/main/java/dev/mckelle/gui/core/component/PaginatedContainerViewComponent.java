@@ -867,10 +867,10 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
     }
 
     private @NotNull RuntimeException propagate(@NotNull final Throwable throwable) {
-        if (throwable instanceof RuntimeException runtimeException) {
+        if (throwable instanceof final RuntimeException runtimeException) {
             return runtimeException;
         }
-        if (throwable instanceof Error error) {
+        if (throwable instanceof final Error error) {
             throw error;
         }
         return new IllegalStateException("Failed to render paginated cell.", throwable);
@@ -961,58 +961,58 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
     }
 
     /**
-     * SlotBuilder implementation that writes child components into the render context.
-     */
-    private static final class SlotBuilderImpl<V, C extends IClickContext<V>> implements SlotBuilder<V, C> {
-        private final IRenderContext<V, Void, C> context;
-        private final int x;
-        private final int y;
-
-        /**
-         * Creates a builder bound to a specific (x,y) slot in the provided context.
-         *
-         * @param context render context to write into
-         * @param x       x-coordinate (column)
-         * @param y       y-coordinate (row)
+         * SlotBuilder implementation that writes child components into the render context.
          */
-        private SlotBuilderImpl(@NotNull final IRenderContext<V, Void, C> context, final int x, final int y) {
-            this.context = context;
-            this.x = x;
-            this.y = y;
+        private record SlotBuilderImpl<V, C extends IClickContext<V>>(
+        IRenderContext<V, Void, C> context,
+        int x,
+        int y
+    ) implements SlotBuilder<V, C> {
+            /**
+             * Creates a builder bound to a specific (x,y) slot in the provided context.
+             *
+             * @param context render context to write into
+             * @param x       x-coordinate (column)
+             * @param y       y-coordinate (row)
+             */
+            private SlotBuilderImpl(@NotNull final IRenderContext<V, Void, C> context, final int x, final int y) {
+                this.context = context;
+                this.x = x;
+                this.y = y;
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public @NotNull <K> SlotBuilder<V, C> component(@NotNull final ViewComponentBase<V, K, ?> component) {
+                this.context.set(this.x, this.y, (ViewComponentBase<V, Object, ?>) component, null);
+
+                return this;
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public @NotNull <K> SlotBuilder<V, C> component(
+                @NotNull final ViewComponentBase<V, K, ?> component,
+                @Nullable final K props
+            ) {
+                this.context.set(this.x, this.y, (ViewComponentBase<V, Object, ?>) component, props);
+
+                return this;
+            }
+
+            @Override
+            public @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(@NotNull final ViewComponentBase.Builder<?, X> builder) {
+                return this.component(builder.build());
+            }
+
+            @Override
+            public @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(
+                @NotNull final ViewComponentBase.Builder<?, X> builder,
+                @Nullable final K props
+            ) {
+                return this.component(builder.build(), props);
+            }
         }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public @NotNull <K> SlotBuilder<V, C> component(@NotNull final ViewComponentBase<V, K, ?> component) {
-            this.context.set(this.x, this.y, (ViewComponentBase<V, Object, ?>) component, null);
-
-            return this;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public @NotNull <K> SlotBuilder<V, C> component(
-            @NotNull final ViewComponentBase<V, K, ?> component,
-            @Nullable final K props
-        ) {
-            this.context.set(this.x, this.y, (ViewComponentBase<V, Object, ?>) component, props);
-
-            return this;
-        }
-
-        @Override
-        public @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(@NotNull final ViewComponentBase.Builder<?, X> builder) {
-            return this.component(builder.build());
-        }
-
-        @Override
-        public @NotNull <K, X extends ViewComponentBase<V, K, ?>> SlotBuilder<V, C> component(
-            @NotNull final ViewComponentBase.Builder<?, X> builder,
-            @Nullable final K props
-        ) {
-            return this.component(builder.build(), props);
-        }
-    }
 
     /**
      * Changes the current page to the target page if it is within valid bounds.

@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 /**
@@ -101,6 +102,10 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
         /**
          * Overwrites a slot with an {@link ItemStack}. Supplying {@code null}
          * clears the slot and makes it editable by the player again.
+         * <p>
+         * This write is not subject to the slot's {@code maxAmount} cap, which governs player
+         * interaction only; the supplied stack is placed as-is.
+         * </p>
          *
          * @param slot The 0-based index of the slot.
          * @param item The {@link ItemStack} to place in the slot, or {@code null} to clear it.
@@ -194,24 +199,146 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
      *
      * @param handleRef     A reference to the container's {@link Handle}, used for creating {@link SnapshotHandle}s.
      * @param filter        A predicate that determines which {@link ItemStack}s are allowed to be placed in this slot.
+     * @param maxAmount     A function that returns the maximum stack amount accepted by this slot for a given item.
      * @param onChange      A callback to be executed when the content of this slot changes.
      * @param onBatchChange A callback to be executed after all slot changes in a batch have been processed.
      */
     public record EditableSlot(
         @NotNull Ref<Handle> handleRef,
         @NotNull Predicate<@NotNull ItemStack> filter,
+        @NotNull ToIntFunction<@NotNull ItemStack> maxAmount,
         @Nullable Consumer<ChangeEvent> onChange,
         @Nullable Consumer<BatchChangeEvent> onBatchChange
     ) implements ViewRenderable {
+        /**
+         * Resolves this slot's effective maximum amount for an item, clamped between 0 and the item's own max stack size.
+         *
+         * @param itemStack the item being moved into this slot
+         * @return the maximum amount this slot can contain for that item
+         */
+        public int maxAmount(@NotNull final ItemStack itemStack) {
+            return Math.max(0, Math.min(itemStack.getMaxStackSize(), this.maxAmount.applyAsInt(itemStack)));
+        }
+    }
+
+    /**
+     * Configures one editable slot inside a virtual container.
+     */
+    public interface SlotBuilder {
+        /**
+         * Adds a per-slot filter. It is composed with the container's global filter.
+         *
+         * @param filter predicate that accepts items for this slot
+         * @return this builder
+         */
+        @NotNull SlotBuilder filter(@NotNull Predicate<ItemStack> filter);
+
+        /**
+         * Sets a fixed maximum stack amount for this slot.
+         *
+         * @param maxAmount maximum amount accepted by this slot
+         * @return this builder
+         */
+        @NotNull SlotBuilder maxAmount(int maxAmount);
+
+        /**
+         * Sets an item-aware maximum stack amount for this slot.
+         *
+         * @param maxAmount function resolving the maximum amount for an item
+         * @return this builder
+         */
+        @NotNull SlotBuilder maxAmount(@NotNull ToIntFunction<@NotNull ItemStack> maxAmount);
+
+        /**
+         * Adds a per-slot change handler. It runs after the container's global handler.
+         *
+         * @param onChange callback invoked when this slot changes
+         * @return this builder
+         */
+        @NotNull SlotBuilder onChange(@Nullable Consumer<ChangeEvent> onChange);
+
+        /**
+         * Adds a per-slot batch change handler. It runs after the container's global batch handler.
+         *
+         * @param onBatchChange callback invoked after a batch touching this slot
+         * @return this builder
+         */
+        @NotNull SlotBuilder onBatchChange(@Nullable Consumer<BatchChangeEvent> onBatchChange);
+    }
+
+    /**
+     * Configures each slot in a virtual container.
+     */
+    @FunctionalInterface
+    public interface SlotConfigurer {
+        /**
+         * Configures one local slot.
+         *
+         * @param index   zero-based local slot index
+         * @param x       local x-coordinate
+         * @param y       local y-coordinate
+         * @param builder builder for the slot's rules
+         */
+        void configure(int index, int x, int y, @NotNull SlotBuilder builder);
+    }
+
+    private static final class SlotConfig {
+        private Predicate<ItemStack> filter;
+        private ToIntFunction<ItemStack> maxAmount;
+        private Consumer<ChangeEvent> onChange;
+        private Consumer<BatchChangeEvent> onBatchChange;
+    }
+
+    private final class SlotBuilderImpl implements SlotBuilder {
+        private final SlotConfig config;
+
+        private SlotBuilderImpl(@NotNull final SlotConfig config) {
+            this.config = config;
+        }
+
+        @Override
+        public @NotNull SlotBuilder filter(@NotNull final Predicate<ItemStack> filter) {
+            this.config.filter = filter;
+
+            return this;
+        }
+
+        @Override
+        public @NotNull SlotBuilder maxAmount(final int maxAmount) {
+            return this.maxAmount((itemStack) -> maxAmount);
+        }
+
+        @Override
+        public @NotNull SlotBuilder maxAmount(@NotNull final ToIntFunction<@NotNull ItemStack> maxAmount) {
+            this.config.maxAmount = maxAmount;
+
+            return this;
+        }
+
+        @Override
+        public @NotNull SlotBuilder onChange(@Nullable final Consumer<ChangeEvent> onChange) {
+            this.config.onChange = onChange;
+
+            return this;
+        }
+
+        @Override
+        public @NotNull SlotBuilder onBatchChange(@Nullable final Consumer<BatchChangeEvent> onBatchChange) {
+            this.config.onBatchChange = onBatchChange;
+
+            return this;
+        }
     }
 
     private final int width;
     private final int height;
     private final Ref<Handle> handleRef;
     private final ViewRenderable[] backing;
+    private final SlotConfig[] slotConfigs;
     private final ItemStack[] initialItems;
     private VirtualContainerDataBinding<?> binding;
     private Predicate<ItemStack> filter = Predicates.alwaysTrue();
+    private ToIntFunction<ItemStack> maxAmount = ItemStack::getMaxStackSize;
     private Consumer<ChangeEvent> onChange = null;
     private Consumer<BatchChangeEvent> onBatchChange = null;
 
@@ -239,9 +366,13 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
         this.height = height;
         this.handleRef = handleRef;
         this.backing = new ViewRenderable[width * height];
+        this.slotConfigs = new SlotConfig[width * height];
         this.initialItems = new ItemStack[width * height];
 
-        Arrays.fill(this.backing, new EditableSlot(this.handleRef, this.filter, this.onChange, this.onBatchChange));
+        for (int i = 0; i < this.backing.length; i++) {
+            this.slotConfigs[i] = new SlotConfig();
+            this.rebuildSlot(i);
+        }
     }
 
     /**
@@ -253,18 +384,8 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
     public @NotNull VirtualContainerViewComponent onChange(@NotNull final Consumer<ChangeEvent> onChange) {
         this.onChange = onChange;
 
-        for (int i = 0; i < this.backing.length; i++) {
-            final ViewRenderable renderable = this.backing[i];
+        this.rebuildSlots();
 
-            if (renderable instanceof final EditableSlot editableSlot) {
-                this.backing[i] = new EditableSlot(
-                    this.handleRef,
-                    editableSlot.filter,
-                    this.onChange,
-                    editableSlot.onBatchChange
-                );
-            }
-        }
         return this;
     }
 
@@ -281,18 +402,8 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
     public @NotNull VirtualContainerViewComponent onBatchChange(@NotNull final Consumer<BatchChangeEvent> onBatchChange) {
         this.onBatchChange = onBatchChange;
 
-        for (int i = 0; i < this.backing.length; i++) {
-            final ViewRenderable renderable = this.backing[i];
+        this.rebuildSlots();
 
-            if (renderable instanceof final EditableSlot editableSlot) {
-                this.backing[i] = new EditableSlot(
-                    this.handleRef,
-                    editableSlot.filter,
-                    editableSlot.onChange,
-                    this.onBatchChange
-                );
-            }
-        }
         return this;
     }
 
@@ -303,20 +414,73 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
      * @return This component instance for method chaining.
      */
     public @NotNull VirtualContainerViewComponent filter(@NotNull final Predicate<ItemStack> itemStackFilter) {
-        for (int i = 0; i < this.backing.length; i++) {
-            final ViewRenderable renderable = this.backing[i];
-
-            if (renderable instanceof final EditableSlot editableSlot && editableSlot.filter.equals(this.filter)) {
-                this.backing[i] = new EditableSlot(
-                    this.handleRef,
-                    itemStackFilter,
-                    editableSlot.onChange,
-                    editableSlot.onBatchChange
-                );
-            }
-        }
         this.filter = itemStackFilter;
+        this.rebuildSlots();
 
+        return this;
+    }
+
+    /**
+     * Sets a default maximum stack amount for every editable slot.
+     * <p>
+     * The cap constrains <b>player interaction only</b> (clicks, shift-clicks, and drags). It is
+     * intentionally not enforced on programmatic writes via {@link Handle#set} or {@link #initialItems},
+     * so callers retain full control when populating slots directly.
+     * </p>
+     *
+     * @param maxAmount maximum amount accepted by each slot
+     * @return this component
+     */
+    public @NotNull VirtualContainerViewComponent maxAmount(final int maxAmount) {
+        return this.maxAmount((itemStack) -> maxAmount);
+    }
+
+    /**
+     * Sets an item-aware default maximum stack amount for every editable slot.
+     *
+     * @param maxAmount function resolving the maximum amount for an item
+     * @return this component
+     */
+    public @NotNull VirtualContainerViewComponent maxAmount(
+        @NotNull final ToIntFunction<@NotNull ItemStack> maxAmount
+    ) {
+        this.maxAmount = maxAmount;
+        this.rebuildSlots();
+
+        return this;
+    }
+
+    /**
+     * Configures a single local slot. Slot settings override or compose with container defaults.
+     *
+     * @param slot       zero-based local slot index
+     * @param configurer slot configurer
+     * @return this component
+     */
+    public @NotNull VirtualContainerViewComponent configureSlot(
+        final int slot,
+        @NotNull final Consumer<SlotBuilder> configurer
+    ) {
+        if (slot < 0 || slot >= this.slotConfigs.length) {
+            throw new IllegalArgumentException("slot must be between 0 and " + (this.slotConfigs.length - 1));
+        }
+        configurer.accept(new SlotBuilderImpl(this.slotConfigs[slot]));
+        this.rebuildSlot(slot);
+
+        return this;
+    }
+
+    /**
+     * Configures every local slot in this virtual container.
+     *
+     * @param configurer slot configurer invoked once per local slot
+     * @return this component
+     */
+    public @NotNull VirtualContainerViewComponent configureSlots(@NotNull final SlotConfigurer configurer) {
+        for (int slot = 0; slot < this.slotConfigs.length; slot++) {
+            configurer.configure(slot, slot % this.width, slot / this.width, new SlotBuilderImpl(this.slotConfigs[slot]));
+            this.rebuildSlot(slot);
+        }
         return this;
     }
 
@@ -338,6 +502,47 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
             this.initialItems[i] = itemStack;
         }
         return this;
+    }
+
+    private void rebuildSlots() {
+        for (int i = 0; i < this.backing.length; i++) {
+            this.rebuildSlot(i);
+        }
+    }
+
+    private void rebuildSlot(final int slot) {
+        final SlotConfig config = this.slotConfigs[slot];
+        final Predicate<ItemStack> slotFilter = config.filter == null ?
+            Predicates.alwaysTrue() :
+            config.filter;
+        final Consumer<ChangeEvent> slotOnChange = config.onChange;
+        final Consumer<BatchChangeEvent> slotOnBatchChange = config.onBatchChange;
+
+        this.backing[slot] = new EditableSlot(
+            this.handleRef,
+            this.filter.and(slotFilter),
+            config.maxAmount == null ? this.maxAmount : config.maxAmount,
+            slotOnChange == null ? this.onChange : compose(this.onChange, slotOnChange),
+            slotOnBatchChange == null ?
+                this.onBatchChange :
+                compose(this.onBatchChange, slotOnBatchChange)
+        );
+    }
+
+    private static <T> @Nullable Consumer<T> compose(
+        @Nullable final Consumer<T> first,
+        @Nullable final Consumer<T> second
+    ) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        return (value) -> {
+            first.accept(value);
+            second.accept(value);
+        };
     }
 
     /**
@@ -1018,10 +1223,12 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
         private Ref<Handle> handleRef;
         private VirtualContainerDataBinding<?> binding;
         private Predicate<ItemStack> filter = Predicates.alwaysTrue();
+        private ToIntFunction<ItemStack> maxAmount;
         private Consumer<ChangeEvent> onChange;
         private Consumer<BatchChangeEvent> onBatchChange;
         private Map<Integer, ItemStack> initialItemsBySlot;
         private Function<Integer, ItemStack> initialItemSupplier;
+        private List<Consumer<VirtualContainerViewComponent>> configurers = new ArrayList<>();
         private String key;
 
         /**
@@ -1064,6 +1271,53 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
          */
         public @NotNull Builder filter(@NotNull final Predicate<ItemStack> filter) {
             this.filter = filter;
+
+            return this;
+        }
+
+        /**
+         * Sets a default maximum stack amount for every editable slot.
+         *
+         * @param maxAmount maximum amount accepted by each slot
+         * @return this builder
+         */
+        public @NotNull Builder maxAmount(final int maxAmount) {
+            return this.maxAmount((itemStack) -> maxAmount);
+        }
+
+        /**
+         * Sets an item-aware default maximum stack amount for every editable slot.
+         *
+         * @param maxAmount function resolving the maximum amount for an item
+         * @return this builder
+         */
+        public @NotNull Builder maxAmount(@NotNull final ToIntFunction<@NotNull ItemStack> maxAmount) {
+            this.maxAmount = maxAmount;
+
+            return this;
+        }
+
+        /**
+         * Configures a single local slot after the virtual container is built.
+         *
+         * @param slot       zero-based local slot index
+         * @param configurer slot configurer
+         * @return this builder
+         */
+        public @NotNull Builder configureSlot(final int slot, @NotNull final Consumer<SlotBuilder> configurer) {
+            this.configurers.add((component) -> component.configureSlot(slot, configurer));
+
+            return this;
+        }
+
+        /**
+         * Configures every local slot after the virtual container is built.
+         *
+         * @param configurer slot configurer invoked once per local slot
+         * @return this builder
+         */
+        public @NotNull Builder configureSlots(@NotNull final SlotConfigurer configurer) {
+            this.configurers.add((component) -> component.configureSlots(configurer));
 
             return this;
         }
@@ -1187,6 +1441,11 @@ public final class VirtualContainerViewComponent extends ViewComponent<Void> {
             if (this.onChange != null) {
                 component.onChange(this.onChange);
             }
+            if (this.maxAmount != null) {
+                component.maxAmount(this.maxAmount);
+            }
+            this.configurers.forEach((configurer) -> configurer.accept(component));
+
             return component;
         }
 

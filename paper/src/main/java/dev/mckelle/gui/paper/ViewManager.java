@@ -53,7 +53,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * Manages view sessions for Paper/Spigot servers.
@@ -447,6 +446,8 @@ public final class ViewManager {
                 event.setCancelled(true);
 
                 final ItemStack itemToMove = originalItem.clone();
+                final ItemStack sourceBefore = originalItem.clone();
+                final int sourceSlot = event.getSlot();
                 final InventorySnapshot snapshot = new InventorySnapshot(topInventory);
 
                 // Track changes to fire onChange after all mutations, grouped by EditableSlot
@@ -473,7 +474,7 @@ public final class ViewManager {
                     if (existingItem == null || existingItem.isEmpty() || !existingItem.isSimilar(itemToMove)) {
                         continue;
                     }
-                    final int space = existingItem.getMaxStackSize() - existingItem.getAmount();
+                    final int space = editableSlot.maxAmount(itemToMove) - existingItem.getAmount();
 
                     if (space <= 0) {
                         continue;
@@ -512,7 +513,11 @@ public final class ViewManager {
                         if (currentTopItem != null && !currentTopItem.isEmpty()) {
                             continue;
                         }
-                        final int amountToTransfer = Math.min(itemToMove.getMaxStackSize(), itemToMove.getAmount());
+                        final int amountToTransfer = Math.min(editableSlot.maxAmount(itemToMove), itemToMove.getAmount());
+
+                        if (amountToTransfer <= 0) {
+                            continue;
+                        }
                         final ItemStack newItem = itemToMove.clone();
 
                         newItem.setAmount(amountToTransfer);
@@ -594,10 +599,13 @@ public final class ViewManager {
 
                 // Check if cancelled and revert if needed
                 if (batchEvent.isCancelled()) {
-                    // Revert inventory to original state
+                    // Revert both inventories to their original state. The source slot must be
+                    // restored too, otherwise the items pulled out of it are silently deleted.
                     for (final Map.Entry<Integer, ItemStack> entry : originalState.entrySet()) {
                         topInventory.setItem(entry.getKey(), entry.getValue());
                     }
+                    clickedInventory.setItem(sourceSlot, sourceBefore);
+
                     return;
                 }
                 snapshot.reconcile();
@@ -627,6 +635,11 @@ public final class ViewManager {
                         return;
                     }
                     if (newStack != null && !newStack.isEmpty() && !editableSlot.filter().test(newStack)) {
+                        event.setCancelled(true);
+
+                        return;
+                    }
+                    if (newStack != null && !newStack.isEmpty() && newStack.getAmount() > editableSlot.maxAmount(newStack)) {
                         event.setCancelled(true);
 
                         return;
@@ -710,42 +723,28 @@ public final class ViewManager {
             final ViewRenderable renderable = playerSession.session.renderer().renderables().get(event.getRawSlot());
 
             if (renderable instanceof final EditableSlot editableSlot) {
-                final Predicate<ItemStack> filter = editableSlot.filter();
-                final Consumer<ChangeEvent> onChange = editableSlot.onChange();
-                // Determine the incoming stack for all relevant "place into top" actions
-                final ItemStack candidateToPlace;
+                final ItemStack incoming = this.incomingTopItem(event, player);
 
-                switch (event.getAction()) {
-                    case PLACE_ALL:
-                    case PLACE_SOME:
-                    case PLACE_ONE, SWAP_WITH_CURSOR: {
-                        candidateToPlace = event.getCursor();
-
-                        break;
-                    }
-                    case HOTBAR_SWAP: {
-                        final int hotbarButton = event.getHotbarButton();
-
-                        candidateToPlace = (hotbarButton >= 0)
-                            ? player.getInventory().getItem(hotbarButton)
-                            : null;
-
-                        break;
-                    }
-                    default: {
-                        candidateToPlace = null;
-
-                        break;
-                    }
-                }
-                final boolean hasCandidate = candidateToPlace != null && !candidateToPlace.getType().isAir();
-
-                if (hasCandidate && !filter.test(candidateToPlace)) {
+                if (incoming != null && !editableSlot.filter().test(incoming)) {
                     event.setCancelled(true);
 
                     return;
                 }
-                if (onChange == null && editableSlot.onBatchChange() == null) {
+                // When a per-slot cap would clip an additive placement, take over and insert only what
+                // fits, returning the remainder to the cursor. Falls through to vanilla otherwise.
+                if (this.tryCappedPlacement(event, playerSession, player, topInventory, editableSlot, incoming)) {
+                    return;
+                }
+                // A swap or hotbar move replaces the whole slot and cannot be split, so reject it
+                // outright when the incoming stack would exceed the cap.
+                if (incoming != null
+                    && isReplacementAction(event.getAction())
+                    && incoming.getAmount() > editableSlot.maxAmount(incoming)) {
+                    event.setCancelled(true);
+
+                    return;
+                }
+                if (editableSlot.onChange() == null && editableSlot.onBatchChange() == null) {
                     return;
                 }
                 final Map<Integer, ItemStack> beforeState = new HashMap<>();
@@ -788,6 +787,11 @@ public final class ViewManager {
 
                         // If a change is predicted for a slot that isn't editable, we must cancel the entire interaction
                         if (!(slotRenderable instanceof final EditableSlot targetSlot)) {
+                            cancelled.set(true);
+
+                            return;
+                        }
+                        if (newStack != null && !newStack.isEmpty() && newStack.getAmount() > targetSlot.maxAmount(newStack)) {
                             cancelled.set(true);
 
                             return;
@@ -898,67 +902,85 @@ public final class ViewManager {
             if (draggedItem.isEmpty()) {
                 return;
             }
+            final Map<Integer, ItemStack> newItems = event.getNewItems();
             final Map<Integer, ItemStack> oldItems = new HashMap<>();
+            final Map<Integer, EditableSlot> affectedSlots = new HashMap<>();
+            // Per-slot result clamped to each slot's cap; used when we have to take over the drag.
+            final Map<Integer, ItemStack> cappedItems = new HashMap<>();
+            boolean overflow = false;
+            boolean spansBottom = false;
 
             for (final int rawSlot : event.getRawSlots()) {
                 if (rawSlot >= topInventory.getSize()) {
+                    spansBottom = true;
+
                     continue;
                 }
-                final ItemStack oldItem = topInventory.getItem(rawSlot);
                 final ViewRenderable renderable = session.session.renderer().renderables().get(rawSlot);
 
-                oldItems.put(
-                    rawSlot,
-                    oldItem == null ? null : oldItem.clone()
-                );
-
-                if (renderable instanceof final EditableSlot editableSlot) {
-                    if (!editableSlot.filter().test(draggedItem)) {
-                        event.setCancelled(true);
-
-                        break;
-                    }
-                } else {
+                // Every dragged-over top slot must be an editable slot that accepts the item.
+                if (!(renderable instanceof final EditableSlot editableSlot)
+                    || !editableSlot.filter().test(draggedItem)) {
                     event.setCancelled(true);
 
-                    break;
+                    return;
+                }
+                final ItemStack proposed = newItems.get(rawSlot);
+
+                // The drag passed over this slot but vanilla placed nothing in it.
+                if (proposed == null) {
+                    continue;
+                }
+                final ItemStack oldItem = InventoryUtils.cloneOrNull(topInventory.getItem(rawSlot));
+                final int cap = editableSlot.maxAmount(draggedItem);
+                final int proposedAmount = proposed.getAmount();
+                final int cappedAmount = Math.min(proposedAmount, cap);
+
+                oldItems.put(rawSlot, oldItem);
+                affectedSlots.put(rawSlot, editableSlot);
+
+                if (proposedAmount > cappedAmount) {
+                    overflow = true;
+                }
+                if (cappedAmount > 0) {
+                    final ItemStack capped = draggedItem.clone();
+
+                    capped.setAmount(cappedAmount);
+                    cappedItems.put(rawSlot, capped);
+                } else {
+                    cappedItems.put(rawSlot, oldItem);
                 }
             }
-            if (event.isCancelled()) {
+            if (affectedSlots.isEmpty()) {
                 return;
             }
-            final Map<Integer, ItemStack> newItems = event.getNewItems();
+            // A cap-clipping drag that also spans the player inventory is cancelled outright; faithfully
+            // re-deriving vanilla's cross-inventory split here would be error prone.
+            if (overflow && spansBottom) {
+                event.setCancelled(true);
+
+                return;
+            }
+            final boolean intervene = overflow;
             final InventorySnapshot snapshot = new InventorySnapshot(topInventory);
             final List<ChangeEvent> changeEvents = new ArrayList<>();
-            final Map<Integer, EditableSlot> affectedSlots = new HashMap<>();
 
-            for (final int rawSlot : event.getRawSlots()) {
-                if (rawSlot >= topInventory.getSize()) {
-                    continue;
-                }
-                final ViewRenderable renderable = session.session.renderer().renderables().get(rawSlot);
+            for (final Map.Entry<Integer, EditableSlot> entry : affectedSlots.entrySet()) {
+                final int rawSlot = entry.getKey();
+                final EditableSlot editableSlot = entry.getValue();
+                final ItemStack finalItem = intervene ? cappedItems.get(rawSlot) : newItems.get(rawSlot);
 
-                if (!(renderable instanceof final EditableSlot editableSlot)) {
-                    continue;
-                }
-                final ItemStack newItem = newItems.get(rawSlot);
-
-                snapshot.setItemSilently(rawSlot, newItem);
-                affectedSlots.put(rawSlot, editableSlot);
+                snapshot.setItemSilently(rawSlot, finalItem);
                 changeEvents.add(
                     new ChangeEvent(
                         player,
                         rawSlot,
                         oldItems.get(rawSlot),
-                        newItem,
+                        finalItem,
                         snapshot,
                         new VirtualContainerViewComponent.SnapshotHandleImpl(editableSlot.handleRef().get(), snapshot)
                     )
                 );
-            }
-
-            if (changeEvents.isEmpty()) {
-                return;
             }
             // Get the first slot's onBatchChange callback (all slots in same container should share it)
             final EditableSlot firstSlot = affectedSlots.values().iterator().next();
@@ -993,7 +1015,188 @@ public final class ViewManager {
 
                 return;
             }
+            if (!intervene) {
+                snapshot.reconcile();
+
+                return;
+            }
+            event.setCancelled(true);
+
+            int placed = 0;
+
+            for (final Map.Entry<Integer, ItemStack> entry : cappedItems.entrySet()) {
+                final int rawSlot = entry.getKey();
+                final ItemStack oldItem = oldItems.get(rawSlot);
+                final ItemStack finalItem = entry.getValue();
+                final int oldAmount = oldItem == null ? 0 : oldItem.getAmount();
+                final int finalAmount = finalItem == null ? 0 : finalItem.getAmount();
+
+                placed += Math.max(0, finalAmount - oldAmount);
+                topInventory.setItem(rawSlot, finalItem);
+            }
+            this.setCursor(player, draggedItem, draggedItem.getAmount() - placed);
             snapshot.reconcile();
+        }
+
+        /**
+         * Resolves the item an action would push into a top slot: the cursor for cursor-based
+         * placements/swaps, the selected hotbar item for a hotbar swap, otherwise {@code null}.
+         *
+         * @param event  the click event
+         * @param player the clicking player
+         * @return a defensive clone of the incoming item, or {@code null} if the action delivers none
+         */
+        private @Nullable ItemStack incomingTopItem(
+            @NotNull final InventoryClickEvent event,
+            @NotNull final Player player
+        ) {
+            final ItemStack candidate = switch (event.getAction()) {
+                case PLACE_ALL, PLACE_SOME, PLACE_ONE, SWAP_WITH_CURSOR -> event.getCursor();
+                case HOTBAR_SWAP -> {
+                    final int hotbarButton = event.getHotbarButton();
+
+                    yield hotbarButton >= 0 ? player.getInventory().getItem(hotbarButton) : null;
+                }
+                default -> null;
+            };
+
+            return InventoryUtils.cloneOrNull(candidate);
+        }
+
+        /**
+         * Returns whether an action replaces a slot's contents wholesale (a swap), which cannot be
+         * partially applied under a per-slot cap and must instead be rejected when it would overflow.
+         *
+         * @param action the inventory action
+         * @return {@code true} for swap-style actions
+         */
+        private static boolean isReplacementAction(@NotNull final InventoryAction action) {
+            return action == InventoryAction.SWAP_WITH_CURSOR || action == InventoryAction.HOTBAR_SWAP;
+        }
+
+        /**
+         * Inserts only as many items as a per-slot cap allows when vanilla would otherwise overfill.
+         * <p>
+         * Runs only for additive cursor placements ({@code PLACE_ALL}, {@code PLACE_SOME},
+         * {@code PLACE_ONE}). The decision is made by comparing the slot's cap against what vanilla
+         * would leave in the slot ({@link InventoryUtils#predict(InventoryClickEvent)}); when the cap
+         * does not clip that result — which is always the case for default containers whose cap equals
+         * the item's max stack size — the method returns {@code false} and the click is left for vanilla
+         * to apply natively. When the cap would clip, the event is cancelled, the slot is filled up to
+         * its cap, and the untouched remainder is returned to the cursor.
+         * </p>
+         *
+         * @param event         the click event
+         * @param playerSession the player's active view session
+         * @param player        the clicking player
+         * @param topInventory  the view's top inventory
+         * @param editableSlot  the editable slot being clicked
+         * @param incoming       the item this action would place, already filtered; may be {@code null}
+         * @return {@code true} if this method fully handled the click; {@code false} to defer to vanilla
+         */
+        private boolean tryCappedPlacement(
+            @NotNull final InventoryClickEvent event,
+            @NotNull final PlayerViewSession<?> playerSession,
+            @NotNull final Player player,
+            @NotNull final Inventory topInventory,
+            @NotNull final EditableSlot editableSlot,
+            @Nullable final ItemStack incoming
+        ) {
+            final InventoryAction action = event.getAction();
+
+            if (action != InventoryAction.PLACE_ALL
+                && action != InventoryAction.PLACE_SOME
+                && action != InventoryAction.PLACE_ONE) {
+                return false;
+            }
+            if (incoming == null) {
+                return false;
+            }
+            final ItemStack current = InventoryUtils.cloneOrNull(event.getCurrentItem());
+
+            // PLACE_* only ever targets an empty or matching slot; bail otherwise (defensive).
+            if (current != null && !current.isSimilar(incoming)) {
+                return false;
+            }
+            final int cap = editableSlot.maxAmount(incoming);
+            final ItemStack vanillaResult = InventoryUtils.predict(event);
+            final int vanillaAmount = vanillaResult == null ? 0 : vanillaResult.getAmount();
+
+            // Vanilla already stays within the cap (always true for default containers): let it apply.
+            if (vanillaAmount <= cap) {
+                return false;
+            }
+            event.setCancelled(true);
+
+            final int currentAmount = current == null ? 0 : current.getAmount();
+            final int placed = cap - currentAmount;
+
+            // The slot is already at or above its cap; nothing more can be inserted.
+            if (placed <= 0) {
+                return true;
+            }
+            final int slot = event.getRawSlot();
+            final ItemStack oldSlotItem = current == null ? null : current.clone();
+            final ItemStack oldCursorItem = InventoryUtils.cloneOrNull(event.getCursor());
+            final int cursorAmount = oldCursorItem == null ? 0 : oldCursorItem.getAmount();
+            final ItemStack newSlotItem = incoming.clone();
+
+            newSlotItem.setAmount(cap);
+            topInventory.setItem(slot, newSlotItem);
+            this.setCursor(player, incoming, cursorAmount - placed);
+
+            final InventorySnapshot snapshot = new InventorySnapshot(topInventory);
+            snapshot.setItemSilently(slot, newSlotItem.clone());
+
+            final var changeEvent = new ChangeEvent(
+                player,
+                slot,
+                oldSlotItem,
+                newSlotItem.clone(),
+                snapshot,
+                new VirtualContainerViewComponent.SnapshotHandleImpl(editableSlot.handleRef().get(), snapshot)
+            );
+            final var batchEvent = new VirtualContainerViewComponent.BatchChangeEvent(
+                player,
+                List.of(changeEvent),
+                snapshot,
+                new VirtualContainerViewComponent.SnapshotHandleImpl(editableSlot.handleRef().get(), snapshot)
+            );
+
+            playerSession.reconciler.batch(() -> {
+                if (editableSlot.onChange() != null) {
+                    editableSlot.onChange().accept(changeEvent);
+                }
+                if (!changeEvent.isCancelled() && editableSlot.onBatchChange() != null) {
+                    editableSlot.onBatchChange().accept(batchEvent);
+                }
+            });
+
+            if (changeEvent.isCancelled() || batchEvent.isCancelled()) {
+                topInventory.setItem(slot, oldSlotItem);
+                player.setItemOnCursor(oldCursorItem);
+
+                return true;
+            }
+            snapshot.reconcile();
+
+            return true;
+        }
+
+        private void setCursor(
+            @NotNull final Player player,
+            @NotNull final ItemStack cursorItem,
+            final int amount
+        ) {
+            if (amount <= 0) {
+                player.setItemOnCursor(null);
+
+                return;
+            }
+            final ItemStack updatedCursor = cursorItem.clone();
+
+            updatedCursor.setAmount(amount);
+            player.setItemOnCursor(updatedCursor);
         }
 
         /**
