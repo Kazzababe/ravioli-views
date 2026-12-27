@@ -1,9 +1,12 @@
 [versions]
 jetbrains = "26.0.2"
+junit = "5.13.4"
 paper = "1.20.4-R0.1-SNAPSHOT"
 
 [libraries]
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrains" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version = "1.13.4" }
 
 [plugins]
 paperweight = { id = "io.papermc.paperweight.userdev", version = "2.0.0-beta.16" }

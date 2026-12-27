@@ -36,6 +36,9 @@ subprojects {
 
     dependencies {
         compileOnly(rootProject.libs.jetbrains.annotations)
+        testCompileOnly(rootProject.libs.jetbrains.annotations)
+        testImplementation(rootProject.libs.junit.jupiter)
+        testRuntimeOnly(rootProject.libs.junit.platform.launcher)
     }
 
     java {
@@ -96,6 +99,10 @@ subprojects {
         if (reobfJarTask != null) {
             dependsOn(reobfJarTask)
         }
+    }
+
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
     }
 }
 
