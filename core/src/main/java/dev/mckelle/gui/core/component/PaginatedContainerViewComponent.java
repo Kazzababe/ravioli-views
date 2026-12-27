@@ -27,6 +27,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.ObjIntConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -318,6 +321,412 @@ public class PaginatedContainerViewComponent<V, T, CC extends IClickContext<V>, 
          * @return fallback renderable to display instead of leaving the slot blank
          */
         @NotNull ViewRenderable render(@NotNull T value, int index, @NotNull Throwable error);
+    }
+
+    /**
+     * Shared fluent builder used by platform-specific pagination facades.
+     */
+    public abstract static class Builder<
+        V,
+        T,
+        C extends IClickContext<V>,
+        RC extends IRenderContext<V, Void, C>,
+        X extends PaginatedContainerViewComponent<V, T, C, RC>,
+        B extends Builder<V, T, C, RC, X, B>
+        > implements ViewComponentBase.Builder<B, X> {
+        private DataLoader<T> loader;
+        private CellRenderer<V, T> renderer;
+        private CellClick<V, T, C> clickMapper;
+        private CellErrorRenderer<T> errorRenderer;
+        private Ref<Handle> handleRef;
+        private String[] mask;
+        private Integer width;
+        private Integer height;
+        private Executor loaderExecutor;
+        private Executor renderExecutor;
+        private RefreshBehavior refreshBehavior;
+        private boolean useSuspendedRenderables = true;
+        private String key;
+        private final Map<Character, List<SlotConfigurer<V, C>>> componentMappings = new HashMap<>();
+
+        /**
+         * Sets the data loader used to populate each page.
+         *
+         * @param loader page data loader
+         * @return this builder
+         */
+        public final @NotNull B loader(@NotNull final DataLoader<T> loader) {
+            this.loader = loader;
+
+            return this.self();
+        }
+
+        /**
+         * Sets the renderer used for each page item.
+         *
+         * @param renderer cell renderer
+         * @return this builder
+         */
+        public final @NotNull B renderer(@NotNull final CellRenderer<V, T> renderer) {
+            this.renderer = renderer;
+
+            return this.self();
+        }
+
+        /**
+         * Sets the optional per-item click mapper.
+         *
+         * @param clickMapper click mapper, or {@code null} for no click behavior
+         * @return this builder
+         */
+        public final @NotNull B clickMapper(@Nullable final CellClick<V, T, C> clickMapper) {
+            this.clickMapper = clickMapper;
+
+            return this.self();
+        }
+
+        /**
+         * Sets the fallback renderer used when a cell renderer fails.
+         *
+         * @param errorRenderer fallback renderer, or {@code null} for the platform default
+         * @return this builder
+         */
+        public final @NotNull B errorRenderer(@Nullable final CellErrorRenderer<T> errorRenderer) {
+            this.errorRenderer = errorRenderer;
+
+            return this.self();
+        }
+
+        /**
+         * Sets the executor used to invoke the page loader.
+         *
+         * @param executor loader executor
+         * @return this builder
+         */
+        public final @NotNull B loaderExecutor(@NotNull final Executor executor) {
+            this.loaderExecutor = executor;
+
+            return this.self();
+        }
+
+        /**
+         * Sets the executor used to render page cells.
+         *
+         * @param executor render executor
+         * @return this builder
+         */
+        public final @NotNull B renderExecutor(@NotNull final Executor executor) {
+            this.renderExecutor = executor;
+
+            return this.self();
+        }
+
+        /**
+         * Sets how existing cells behave while a page refreshes.
+         *
+         * @param refreshBehavior refresh behavior
+         * @return this builder
+         */
+        public final @NotNull B refreshBehavior(@NotNull final RefreshBehavior refreshBehavior) {
+            this.refreshBehavior = refreshBehavior;
+
+            return this.self();
+        }
+
+        /**
+         * Enables or disables suspended cell renderables.
+         *
+         * @param useSuspendedRenderables whether cells use suspended renderables
+         * @return this builder
+         */
+        public final @NotNull B useSuspendedRenderables(final boolean useSuspendedRenderables) {
+            this.useSuspendedRenderables = useSuspendedRenderables;
+
+            return this.self();
+        }
+
+        /**
+         * Configures a synchronous loader backed by a full list.
+         *
+         * @param fullList complete item list
+         * @return this builder
+         */
+        public final @NotNull B syncFromList(@NotNull final List<T> fullList) {
+            this.loader = (page, pageSize, callback) -> {
+                final int from = page * pageSize;
+                final int to = Math.min(from + pageSize, fullList.size());
+
+                callback.accept(fullList.subList(from, to), fullList.size());
+            };
+            return this.self();
+        }
+
+        /**
+         * Configures the asynchronous page loader.
+         *
+         * @param asyncDataLoader asynchronous loader
+         * @return this builder
+         */
+        public final @NotNull B async(@NotNull final AsyncDataLoader<T> asyncDataLoader) {
+            this.loader = (page, pageSize, callback) ->
+                asyncDataLoader.load(page, pageSize).thenAccept((result) ->
+                    callback.accept(result.items(), result.totalItems())
+                );
+
+            return this.self();
+        }
+
+        /**
+         * Maps an item and click context to a click action.
+         *
+         * @param handler item click action
+         * @return this builder
+         */
+        public final @NotNull B map(@NotNull final BiConsumer<T, C> handler) {
+            this.clickMapper = (value, index) -> (context) -> handler.accept(value, context);
+
+            return this.self();
+        }
+
+        /**
+         * Maps an item and index to a click handler.
+         *
+         * @param factory click-handler factory
+         * @return this builder
+         */
+        public final @NotNull B map(
+            @NotNull final BiFunction<T, Integer, ClickHandler<V, C>> factory
+        ) {
+            this.clickMapper = factory::apply;
+
+            return this.self();
+        }
+
+        /**
+         * Maps each item to a runnable click action.
+         *
+         * @param runnableMapper action factory
+         * @return this builder
+         */
+        public final @NotNull B map(@NotNull final Function<T, Runnable> runnableMapper) {
+            this.clickMapper = (value, index) -> (context) -> runnableMapper.apply(value).run();
+
+            return this.self();
+        }
+
+        /**
+         * Maps an item and index to a runnable click action.
+         *
+         * @param action indexed click action
+         * @return this builder
+         */
+        public final @NotNull B map(@NotNull final ObjIntConsumer<T> action) {
+            this.clickMapper = (value, index) -> (context) -> action.accept(value, index);
+
+            return this.self();
+        }
+
+        /**
+         * Sets the ref that receives the pagination handle.
+         *
+         * @param handleRef handle ref to populate
+         * @return this builder
+         */
+        public final @NotNull B handle(@NotNull final Ref<Handle> handleRef) {
+            this.handleRef = handleRef;
+
+            return this.self();
+        }
+
+        /**
+         * Uses a character mask to define page cells.
+         *
+         * @param mask character-mask rows
+         * @return this builder
+         */
+        public final @NotNull B mask(@NotNull final String... mask) {
+            this.mask = mask.clone();
+            this.width = null;
+            this.height = null;
+
+            return this.self();
+        }
+
+        /**
+         * Uses a rectangular page layout.
+         *
+         * @param width number of columns
+         * @param height number of rows
+         * @return this builder
+         */
+        public final @NotNull B size(final int width, final int height) {
+            this.width = width;
+            this.height = height;
+            this.mask = null;
+
+            return this.self();
+        }
+
+        /**
+         * Maps a child component without props to a mask channel.
+         *
+         * @param ch mask channel
+         * @param component child component
+         * @param <K> child props type
+         * @return this builder
+         */
+        public final <K> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase<V, K, ?> component
+        ) {
+            return this.mapComponent(ch, (index, x, y, slot) -> slot.component(component));
+        }
+
+        /**
+         * Maps a child component with props to a mask channel.
+         *
+         * @param ch mask channel
+         * @param component child component
+         * @param props child props
+         * @param <K> child props type
+         * @return this builder
+         */
+        public final <K> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase<V, K, ?> component,
+            @Nullable final K props
+        ) {
+            return this.mapComponent(ch, (index, x, y, slot) -> slot.component(component, props));
+        }
+
+        /**
+         * Maps a child component builder without props to a mask channel.
+         *
+         * @param ch mask channel
+         * @param builder child builder
+         * @param <K> child props type
+         * @param <Y> child component type
+         * @return this builder
+         */
+        public final <K, Y extends ViewComponentBase<V, K, ?>> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, Y> builder
+        ) {
+            return this.mapComponent(ch, (index, x, y, slot) -> slot.component(builder));
+        }
+
+        /**
+         * Maps a child component builder with props to a mask channel.
+         *
+         * @param ch mask channel
+         * @param builder child builder
+         * @param props child props
+         * @param <K> child props type
+         * @param <Y> child component type
+         * @return this builder
+         */
+        public final <K, Y extends ViewComponentBase<V, K, ?>> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, Y> builder,
+            @Nullable final K props
+        ) {
+            return this.mapComponent(ch, (index, x, y, slot) -> slot.component(builder, props));
+        }
+
+        @Override
+        public final @NotNull X build() {
+            if (this.loader == null) {
+                throw new IllegalStateException("loader is required");
+            }
+            if (this.renderer == null) {
+                throw new IllegalStateException("renderer is required");
+            }
+            if (this.handleRef == null) {
+                throw new IllegalStateException("handleRef is required");
+            }
+            final String[] resolvedMask;
+
+            if (this.mask != null) {
+                resolvedMask = this.mask.clone();
+            } else if (this.width != null && this.height != null) {
+                resolvedMask = rectMask(this.width, this.height);
+            } else {
+                throw new IllegalStateException("either mask(...) or size(width,height) must be provided");
+            }
+            final RefreshBehavior behavior = this.refreshBehavior == null ? RefreshBehavior.KEEP : this.refreshBehavior;
+            final CellErrorRenderer<T> fallback = this.errorRenderer == null ? this.defaultErrorRenderer() : this.errorRenderer;
+            final X component = this.create(
+                this.key,
+                this.loader,
+                this.renderer,
+                this.clickMapper,
+                this.handleRef,
+                this.loaderExecutor,
+                this.renderExecutor,
+                behavior,
+                this.useSuspendedRenderables,
+                fallback,
+                resolvedMask
+            );
+
+            this.componentMappings.forEach((character, configurers) ->
+                configurers.forEach((configurer) -> component.map(character, configurer))
+            );
+            return component;
+        }
+
+        @Override
+        public final @NotNull B key(@Nullable final String key) {
+            this.key = key;
+
+            return this.self();
+        }
+
+        /** @return the platform's default cell-error renderer, if any */
+        protected @Nullable CellErrorRenderer<T> defaultErrorRenderer() {
+            return null;
+        }
+
+        /**
+         * Creates the platform-specialized component from validated builder state.
+         *
+         * @param key component key, if any
+         * @param loader page loader
+         * @param renderer cell renderer
+         * @param clickMapper click mapper, if any
+         * @param handleRef handle ref
+         * @param loaderExecutor loader executor, if any
+         * @param renderExecutor render executor, if any
+         * @param refreshBehavior refresh behavior
+         * @param useSuspendedRenderables whether cells use suspended renderables
+         * @param errorRenderer error renderer, if any
+         * @param mask resolved page mask
+         * @return platform-specialized component
+         */
+        protected abstract @NotNull X create(
+            @Nullable String key,
+            @NotNull DataLoader<T> loader,
+            @NotNull CellRenderer<V, T> renderer,
+            @Nullable CellClick<V, T, C> clickMapper,
+            @NotNull Ref<Handle> handleRef,
+            @Nullable Executor loaderExecutor,
+            @Nullable Executor renderExecutor,
+            @NotNull RefreshBehavior refreshBehavior,
+            boolean useSuspendedRenderables,
+            @Nullable CellErrorRenderer<T> errorRenderer,
+            @NotNull String[] mask
+        );
+
+        private @NotNull B mapComponent(final char ch, @NotNull final SlotConfigurer<V, C> configurer) {
+            this.componentMappings.computeIfAbsent(ch, (key) -> new ArrayList<>()).add(configurer);
+
+            return this.self();
+        }
+
+        @SuppressWarnings("unchecked")
+        private @NotNull B self() {
+            return (B) this;
+        }
     }
 
     private final String[] mask;

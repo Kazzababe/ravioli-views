@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /**
@@ -153,6 +155,224 @@ public class LayoutContainerViewComponent<V, CC extends IClickContext<V>, RC ext
             final int y,
             @NotNull final SlotBuilder<V, C> builder
         );
+    }
+
+    /**
+     * Shared fluent builder used by platform-specific layout facades.
+     */
+    public abstract static class Builder<
+        V,
+        C extends IClickContext<V>,
+        RC extends IRenderContext<V, Void, C>,
+        T extends LayoutContainerViewComponent<V, C, RC, T>,
+        B extends Builder<V, C, RC, T, B>
+        > implements ViewComponentBase.Builder<B, T> {
+        private String[] mask;
+        private String key;
+        private final Map<Character, List<SlotConfigurer<V, C>>> mappings = new HashMap<>();
+
+        /**
+         * Sets the character mask for this layout.
+         *
+         * @param mask layout rows
+         * @return this builder
+         */
+        public final @NotNull B mask(@NotNull final String... mask) {
+            this.mask = mask.clone();
+
+            return this.self();
+        }
+
+        /**
+         * Maps a channel to one static renderable.
+         *
+         * @param ch channel character
+         * @param renderable renderable for each occurrence
+         * @return this builder
+         */
+        public final @NotNull B map(final char ch, @NotNull final ViewRenderable renderable) {
+            return this.map(ch, (index, x, y, slot) -> slot.item(renderable));
+        }
+
+        /**
+         * Maps a channel to a renderable and simple click action.
+         *
+         * @param ch channel character
+         * @param renderable renderable for each occurrence
+         * @param onClick click action
+         * @return this builder
+         */
+        public final @NotNull B map(
+            final char ch,
+            @NotNull final ViewRenderable renderable,
+            @NotNull final Runnable onClick
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.item(renderable).onClick((context) -> onClick.run()));
+        }
+
+        /**
+         * Maps a channel to a renderable and context-aware click action.
+         *
+         * @param ch channel character
+         * @param renderable renderable for each occurrence
+         * @param onClick click action
+         * @return this builder
+         */
+        public final @NotNull B map(
+            final char ch,
+            @NotNull final ViewRenderable renderable,
+            @NotNull final Consumer<C> onClick
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.item(renderable).onClick(onClick::accept));
+        }
+
+        /**
+         * Maps a channel to renderables selected by occurrence index.
+         *
+         * @param ch channel character
+         * @param renderableProvider renderable provider
+         * @return this builder
+         */
+        public final @NotNull B map(
+            final char ch,
+            @NotNull final IntFunction<ViewRenderable> renderableProvider
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.item(renderableProvider.apply(index)));
+        }
+
+        /**
+         * Maps a channel to index-selected renderables and click actions.
+         *
+         * @param ch channel character
+         * @param renderableProvider renderable provider
+         * @param onClickByIndex click-action provider
+         * @return this builder
+         */
+        public final @NotNull B map(
+            final char ch,
+            @NotNull final IntFunction<ViewRenderable> renderableProvider,
+            @NotNull final Function<Integer, Consumer<C>> onClickByIndex
+        ) {
+            return this.map(
+                ch,
+                (index, x, y, slot) -> slot
+                    .item(renderableProvider.apply(index))
+                    .onClick(onClickByIndex.apply(index)::accept)
+            );
+        }
+
+        /**
+         * Maps a channel with a full slot configurer.
+         *
+         * @param ch channel character
+         * @param configurer slot configurer
+         * @return this builder
+         */
+        public final @NotNull B map(final char ch, @NotNull final SlotConfigurer<V, C> configurer) {
+            this.mappings.computeIfAbsent(ch, (key) -> new ArrayList<>()).add(configurer);
+
+            return this.self();
+        }
+
+        /**
+         * Maps a child component without props.
+         *
+         * @param ch channel character
+         * @param component child component
+         * @param <K> child props type
+         * @return this builder
+         */
+        public final <K> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase<V, K, ?> component
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.component(component));
+        }
+
+        /**
+         * Maps a child component with props.
+         *
+         * @param ch channel character
+         * @param component child component
+         * @param props child props
+         * @param <K> child props type
+         * @return this builder
+         */
+        public final <K> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase<V, K, ?> component,
+            @Nullable final K props
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.component(component, props));
+        }
+
+        /**
+         * Maps a component builder without props.
+         *
+         * @param ch channel character
+         * @param builder child builder
+         * @param <K> child props type
+         * @param <X> child component type
+         * @return this builder
+         */
+        public final <K, X extends ViewComponentBase<V, K, ?>> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, X> builder
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.component(builder));
+        }
+
+        /**
+         * Maps a component builder with props.
+         *
+         * @param ch channel character
+         * @param builder child builder
+         * @param props child props
+         * @param <K> child props type
+         * @param <X> child component type
+         * @return this builder
+         */
+        public final <K, X extends ViewComponentBase<V, K, ?>> @NotNull B component(
+            final char ch,
+            @NotNull final ViewComponentBase.Builder<?, X> builder,
+            @Nullable final K props
+        ) {
+            return this.map(ch, (index, x, y, slot) -> slot.component(builder, props));
+        }
+
+        @Override
+        public final @NotNull T build() {
+            if (this.mask == null || this.mask.length == 0) {
+                throw new IllegalStateException("mask is required");
+            }
+            final T component = this.create(this.key, this.mask.clone());
+
+            this.mappings.forEach((character, configurers) ->
+                configurers.forEach((configurer) -> component.map(character, configurer))
+            );
+            return component;
+        }
+
+        @Override
+        public final @NotNull B key(@Nullable final String key) {
+            this.key = key;
+
+            return this.self();
+        }
+
+        /**
+         * Creates the platform-specialized component.
+         *
+         * @param key component key, if any
+         * @param mask validated layout mask
+         * @return platform-specialized component
+         */
+        protected abstract @NotNull T create(@Nullable String key, @NotNull String[] mask);
+
+        @SuppressWarnings("unchecked")
+        private @NotNull B self() {
+            return (B) this;
+        }
     }
 
     private final String[] mask;
