@@ -1,13 +1,9 @@
 package dev.mckelle.gui.paper.context;
 
-import dev.mckelle.gui.api.interaction.ClickHandler;
-import dev.mckelle.gui.api.render.ViewRenderable;
 import dev.mckelle.gui.api.schedule.Scheduler;
-import dev.mckelle.gui.api.state.Ref;
-import dev.mckelle.gui.api.state.State;
-import dev.mckelle.gui.api.state.effect.Effect;
+import dev.mckelle.gui.core.RenderContextState;
 import dev.mckelle.gui.core.RootRenderContext;
-import dev.mckelle.gui.paper.ViewSession;
+import dev.mckelle.gui.core.spi.ViewSession;
 import dev.mckelle.gui.paper.compat.InventoryViewAdapter;
 import dev.mckelle.gui.paper.compat.InventoryViewAdapterFactory;
 import net.kyori.adventure.text.Component;
@@ -18,10 +14,7 @@ import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * The root render context implementation for the Paper platform.
@@ -44,12 +37,7 @@ public class PaperRenderContext<D> extends RootRenderContext<Player, D, ClickCon
      * @param props       The properties passed to the view.
      * @param scheduler   The scheduler for running tasks.
      * @param instance    The view session this context belongs to.
-     * @param renderables A map to store the final renderable items by slot.
-     * @param clicks      A map to store click handlers by slot.
-     * @param stateMap    A map to store component state.
-     * @param refMap      A map to store component refs.
-     * @param effectMap   A map to store component effects.
-     * @param visited     A set to track visited component paths for state cleanup.
+     * @param renderState The opaque reconciliation state for this render.
      * @param schedule    A runnable that triggers a view update.
      * @param inventory   The Bukkit inventory this context is rendering into.
      * @param plugin      The plugin instance.
@@ -59,13 +47,8 @@ public class PaperRenderContext<D> extends RootRenderContext<Player, D, ClickCon
     public PaperRenderContext(
         @Nullable final D props,
         @NotNull final Scheduler scheduler,
-        @NotNull final ViewSession<D> instance,
-        @NotNull final Map<Integer, ViewRenderable> renderables,
-        @NotNull final Map<Integer, ClickHandler<Player, ClickContext>> clicks,
-        @NotNull final Map<String, List<State<?>>> stateMap,
-        @NotNull final Map<String, List<Ref<?>>> refMap,
-        @NotNull final Map<String, List<Effect>> effectMap,
-        @NotNull final Set<String> visited,
+        @NotNull final ViewSession<Player, D> instance,
+        @NotNull final RenderContextState<Player, ClickContext> renderState,
         @NotNull final Runnable schedule,
         @NotNull final Inventory inventory,
         @NotNull final Plugin plugin,
@@ -76,12 +59,7 @@ public class PaperRenderContext<D> extends RootRenderContext<Player, D, ClickCon
             props,
             scheduler,
             instance,
-            renderables,
-            clicks,
-            stateMap,
-            refMap,
-            effectMap,
-            visited,
+            renderState,
             schedule,
             width,
             height

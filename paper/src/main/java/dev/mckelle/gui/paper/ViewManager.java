@@ -1,13 +1,7 @@
 package dev.mckelle.gui.paper;
 
-import dev.mckelle.gui.api.context.IRenderContext;
-import dev.mckelle.gui.api.interaction.ClickHandler;
-import dev.mckelle.gui.api.render.ViewRenderable;
 import dev.mckelle.gui.api.schedule.Scheduler;
-import dev.mckelle.gui.api.state.Ref;
-import dev.mckelle.gui.api.state.State;
-import dev.mckelle.gui.api.state.effect.Effect;
-import dev.mckelle.gui.core.ViewReconciler;
+import dev.mckelle.gui.core.ViewRuntime;
 import dev.mckelle.gui.core.ViewRegistry;
 import dev.mckelle.gui.paper.compat.InventoryViewAdapter;
 import dev.mckelle.gui.paper.compat.InventoryViewAdapterFactory;
@@ -27,11 +21,8 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -203,47 +194,13 @@ public final class ViewManager {
                 //noinspection deprecation
                 this.inventoryViewAdapter.setOpenInventoryTitle(player, titleString);
 
-                // Use a ref for the reconciler so the scheduler can access it during render
-                final Ref<ViewReconciler<Player>> reconcilerRef = new Ref<>(null);
-                final ViewReconciler<Player> reconciler = new ViewReconciler<>(
-                    new IRenderContext.RenderContextCreator<Player, D, ClickContext, IRenderContext<Player, D, ClickContext>>() {
-                        @Override
-                        public @NotNull IRenderContext<Player, D, ClickContext> create(
-                            @NotNull final Map<Integer, ViewRenderable> renderables,
-                            @NotNull final Map<Integer, ClickHandler<Player, ClickContext>> clicks,
-                            @NotNull final Map<String, List<State<?>>> stateMap,
-                            @NotNull final Map<String, List<Ref<?>>> refMap,
-                            @NotNull final Map<String, List<Effect>> effectMap,
-                            @NotNull final Set<String> visited,
-                            @NotNull final Runnable requestUpdateFn
-                        ) {
-                            return new PaperRenderContext<>(
-                                props,
-                                ViewManager.this.createScheduler(session, reconcilerRef),
-                                session,
-                                renderables,
-                                clicks,
-                                stateMap,
-                                refMap,
-                                effectMap,
-                                visited,
-                                requestUpdateFn,
-                                session.inventory(),
-                                ViewManager.this.plugin,
-                                width,
-                                height
-                            );
-                        }
-                    },
-                    session,
-                    renderer
-                );
+                final ViewRuntime<Player, D, ClickContext> runtime =
+                    this.createRuntime(session, renderer, props, width, height);
 
-                reconcilerRef.set(reconciler);
-                reconciler.render();
+                runtime.render();
                 this.sessions.put(
                     player.getUniqueId(),
-                    new PaperViewSession<D>(session, reconciler, new AtomicLong(0))
+                    new PaperViewSession<D>(session, runtime, new AtomicLong(0))
                 );
                 return;
             }
@@ -251,115 +208,35 @@ public final class ViewManager {
         final PaperInventoryRenderer<D> renderer = new PaperInventoryRenderer<>(requestedType);
         final ViewSession<D> session = renderer.mount(standardView, props, player, init.getTitle(), slots);
 
-        // Use a ref for the reconciler so the scheduler can access it during render
-        final Ref<ViewReconciler<Player>> reconcilerRef = new Ref<>(null);
-        final ViewReconciler<Player> reconciler = new ViewReconciler<>(
-            new IRenderContext.RenderContextCreator<Player, D, ClickContext, IRenderContext<Player, D, ClickContext>>() {
-                @Override
-                public @NotNull IRenderContext<Player, D, ClickContext> create(
-                    @NotNull final Map<Integer, ViewRenderable> renderables,
-                    @NotNull final Map<Integer, ClickHandler<Player, ClickContext>> clicks,
-                    @NotNull final Map<String, List<State<?>>> stateMap,
-                    @NotNull final Map<String, List<Ref<?>>> refMap,
-                    @NotNull final Map<String, List<Effect>> effectMap,
-                    @NotNull final Set<String> visited,
-                    @NotNull final Runnable requestUpdateFn
-                ) {
-                    return new PaperRenderContext<>(
-                        props,
-                        ViewManager.this.createScheduler(session, reconcilerRef),
-                        session,
-                        renderables,
-                        clicks,
-                        stateMap,
-                        refMap,
-                        effectMap,
-                        visited,
-                        requestUpdateFn,
-                        session.inventory(),
-                        ViewManager.this.plugin,
-                        width,
-                        height
-                    );
-                }
-            },
-            session,
-            renderer
-        );
+        final ViewRuntime<Player, D, ClickContext> runtime =
+            this.createRuntime(session, renderer, props, width, height);
 
-        reconcilerRef.set(reconciler);
-        reconciler.render();
-        this.sessions.put(player.getUniqueId(), new PaperViewSession<D>(session, reconciler, new AtomicLong(0)));
+        runtime.render();
+        this.sessions.put(player.getUniqueId(), new PaperViewSession<D>(session, runtime, new AtomicLong(0)));
     }
 
-    private @NotNull Scheduler createScheduler(
-        @NotNull final ViewSession<?> session,
-        @NotNull final Ref<ViewReconciler<Player>> reconcilerRef
+    private <D> @NotNull ViewRuntime<Player, D, ClickContext> createRuntime(
+        @NotNull final ViewSession<D> session,
+        @NotNull final PaperInventoryRenderer<D> renderer,
+        @Nullable final D props,
+        final int width,
+        final int height
     ) {
-        return new Scheduler() {
-            @Override
-            public @NotNull TaskHandle run(@NotNull final Runnable task) {
-                final TaskHandle handle = ViewManager.this.scheduler.run(() -> {
-                    final ViewReconciler<Player> reconciler = reconcilerRef.get();
-
-                    if (reconciler != null) {
-                        reconciler.batch(task);
-                    } else {
-                        task.run();
-                    }
-                });
-
-                session.attachSchedulerTask(handle);
-
-                return () -> {
-                    handle.cancel();
-                    session.detachSchedulerTask(handle);
-                };
-            }
-
-            @Override
-            public @NotNull TaskHandle runLater(@NotNull final Runnable task, @NotNull final Duration delay) {
-                final TaskHandle handle = ViewManager.this.scheduler.runLater(
-                    () -> {
-                        final ViewReconciler<Player> reconciler = reconcilerRef.get();
-
-                        if (reconciler != null) {
-                            reconciler.batch(task);
-                        } else {
-                            task.run();
-                        }
-                    }, delay
-                );
-
-                session.attachSchedulerTask(handle);
-
-                return () -> {
-                    handle.cancel();
-                    session.detachSchedulerTask(handle);
-                };
-            }
-
-            @Override
-            public @NotNull TaskHandle runRepeating(@NotNull final Runnable task, @NotNull final Duration interval) {
-                final TaskHandle handle = ViewManager.this.scheduler.runRepeating(
-                    () -> {
-                        final ViewReconciler<Player> reconciler = reconcilerRef.get();
-
-                        if (reconciler != null) {
-                            reconciler.batch(task);
-                        } else {
-                            task.run();
-                        }
-                    }, interval
-                );
-
-                session.attachSchedulerTask(handle);
-
-                return () -> {
-                    handle.cancel();
-                    session.detachSchedulerTask(handle);
-                };
-            }
-        };
+        return new ViewRuntime<>(
+            session,
+            renderer,
+            this.scheduler,
+            (renderState, requestUpdate, managedScheduler) -> new PaperRenderContext<>(
+                props,
+                managedScheduler,
+                session,
+                renderState,
+                requestUpdate,
+                session.inventory(),
+                this.plugin,
+                width,
+                height
+            )
+        );
     }
 }

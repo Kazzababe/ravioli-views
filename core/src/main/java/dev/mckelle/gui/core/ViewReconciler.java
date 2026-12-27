@@ -1,15 +1,17 @@
 package dev.mckelle.gui.core;
 
 import dev.mckelle.gui.api.ViewBase;
+import dev.mckelle.gui.api.context.IClickContext;
 import dev.mckelle.gui.api.context.IRenderContext;
 import dev.mckelle.gui.api.interaction.ClickHandler;
-import dev.mckelle.gui.api.reconciliation.Patch;
-import dev.mckelle.gui.api.render.Renderer;
 import dev.mckelle.gui.api.render.ViewRenderable;
-import dev.mckelle.gui.api.session.IViewSession;
+import dev.mckelle.gui.api.schedule.Scheduler;
 import dev.mckelle.gui.api.state.Ref;
 import dev.mckelle.gui.api.state.State;
-import dev.mckelle.gui.api.state.effect.Effect;
+import dev.mckelle.gui.core.render.Patch;
+import dev.mckelle.gui.core.spi.RenderContextFactory;
+import dev.mckelle.gui.core.spi.Renderer;
+import dev.mckelle.gui.core.spi.ViewSession;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -29,17 +31,20 @@ import java.util.Set;
  * </p>
  *
  * @param <V> the viewer type
+ * @param <D> the view props type
+ * @param <C> the click-context type
  */
-public final class ViewReconciler<V> {
-    private final IViewSession<V, ?> instance;
-    private final Renderer<V, ?, ?> renderer;
-    private final IRenderContext.RenderContextCreator<V, ?, ?, ?> renderContextCreator;
+final class ViewReconciler<V, D, C extends IClickContext<V>> {
+    private final ViewSession<V, D> instance;
+    private final Renderer<V, D, ?> renderer;
+    private final RenderContextFactory<V, D, C> renderContextFactory;
+    private final Scheduler scheduler;
 
     private final Map<String, List<State<?>>> stateMap = new HashMap<>();
     private final Map<String, List<Ref<?>>> refMap = new HashMap<>();
     private final Map<String, List<Effect>> effectMap = new HashMap<>();
     private final Map<Integer, ViewRenderable> prevItems = new HashMap<>();
-    private final Map<Integer, ClickHandler<V, ?>> prevClicks = new HashMap<>();
+    private final Map<Integer, ClickHandler<V, C>> prevClicks = new HashMap<>();
     private final Set<String> prevVisitedKeys = new HashSet<>();
 
     private boolean rendering;
@@ -55,18 +60,20 @@ public final class ViewReconciler<V> {
     /**
      * Creates a new ViewReconciler for the specified view session.
      *
-     * @param renderContextCreator factory for creating render contexts
+     * @param renderContextFactory factory for creating render contexts
      * @param viewInstance         the view session to reconcile
      * @param renderer             the renderer to apply patches to
      */
     public ViewReconciler(
-        @NotNull final IRenderContext.RenderContextCreator<V, ?, ?, ?> renderContextCreator,
-        @NotNull final IViewSession<V, ?> viewInstance,
-        @NotNull final Renderer<V, ?, ?> renderer
+        @NotNull final RenderContextFactory<V, D, C> renderContextFactory,
+        @NotNull final ViewSession<V, D> viewInstance,
+        @NotNull final Renderer<V, D, ?> renderer,
+        @NotNull final Scheduler scheduler
     ) {
-        this.renderContextCreator = renderContextCreator;
+        this.renderContextFactory = renderContextFactory;
         this.instance = viewInstance;
         this.renderer = renderer;
+        this.scheduler = scheduler;
     }
 
     /**
@@ -220,16 +227,20 @@ public final class ViewReconciler<V> {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void doRender(@NotNull final RenderDebugOptions debugOptions) {
         final Map<Integer, ViewRenderable> nextItems = new HashMap<>();
-        final Map<Integer, ClickHandler<V, ?>> nextClicks = new HashMap<>();
+        final Map<Integer, ClickHandler<V, C>> nextClicks = new HashMap<>();
         final Set<String> visited = new HashSet<>();
-        final IRenderContext<V, ?, ?> renderContext = this.renderContextCreator.create(
+        final RenderContextState<V, C> renderState = new RenderContextState<>(
             nextItems,
-            (Map) nextClicks,
+            nextClicks,
             this.stateMap,
             this.refMap,
             this.effectMap,
-            visited,
-            this::render
+            visited
+        );
+        final IRenderContext<V, D, C> renderContext = this.renderContextFactory.create(
+            renderState,
+            this::render,
+            this.scheduler
         );
 
         ((ViewBase) this.instance.getRoot()).render(renderContext);
@@ -258,8 +269,8 @@ public final class ViewReconciler<V> {
 
         nextItems.forEach((slot, renderable) -> {
             final ViewRenderable previousRenderable = this.prevItems.get(slot);
-            final ClickHandler prevClick = this.prevClicks.get(slot);
-            final ClickHandler nextClick = nextClicks.get(slot);
+            final ClickHandler<V, C> prevClick = this.prevClicks.get(slot);
+            final ClickHandler<V, C> nextClick = nextClicks.get(slot);
             final boolean renderableChanged = !Objects.equals(previousRenderable, renderable);
             final boolean clickChanged = !Objects.equals(prevClick, nextClick);
 

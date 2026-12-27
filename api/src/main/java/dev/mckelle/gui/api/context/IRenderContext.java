@@ -14,14 +14,11 @@ import dev.mckelle.gui.api.state.LongState;
 import dev.mckelle.gui.api.state.Ref;
 import dev.mckelle.gui.api.state.State;
 import dev.mckelle.gui.api.state.StateSupplier;
-import dev.mckelle.gui.api.state.effect.Effect;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
@@ -33,39 +30,6 @@ import java.util.function.Supplier;
  * @param <C> type of the click context
  */
 public interface IRenderContext<V, D, C extends IClickContext<V>> {
-
-    /**
-     * Factory for creating new render context instances during a view’s render phase.
-     *
-     * @param <V>  the type of the viewer (e.g., player, client), never {@code null}
-     * @param <D>  the type of the optional properties passed from the init context, may be {@code null}
-     * @param <CC> the type of the click context, never {@code null}
-     * @param <C>  the type of the render context produced, never {@code null}
-     */
-    @FunctionalInterface
-    interface RenderContextCreator<V, D, CC extends IClickContext<V>, C extends IRenderContext<V, D, CC>> {
-        /**
-         * Create a new render context.
-         *
-         * @param renderables     a map from slot index to {@link ViewRenderable} elements, never {@code null}
-         * @param clicks          a map from slot index to {@link ClickHandler} callbacks, never {@code null}
-         * @param stateMap        a map from state key to list of {@link State} instances, never {@code null}
-         * @param refMap          a map from reference key to list of {@link Ref} instances, never {@code null}
-         * @param effectMap       a map from reference key to list of {@link Effect} instances, never {@code null}
-         * @param visited         the set of visited component keys during this render, never {@code null}
-         * @param requestUpdateFn the callback to request an asynchronous update, never {@code null}
-         * @return a new instance of type {@code C}, never {@code null}
-         */
-        @NotNull C create(
-            @NotNull Map<Integer, ViewRenderable> renderables,
-            @NotNull Map<Integer, ClickHandler<V, CC>> clicks,
-            @NotNull Map<String, List<State<?>>> stateMap,
-            @NotNull Map<String, List<Ref<?>>> refMap,
-            @NotNull Map<String, List<Effect>> effectMap,
-            @NotNull Set<String> visited,
-            @NotNull Runnable requestUpdateFn
-        );
-    }
 
     /**
      * Returns the viewer associated with this render invocation.

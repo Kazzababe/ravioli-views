@@ -6,7 +6,6 @@ import dev.mckelle.gui.api.context.IRenderContext;
 import dev.mckelle.gui.api.interaction.ClickHandler;
 import dev.mckelle.gui.api.render.ViewRenderable;
 import dev.mckelle.gui.api.schedule.Scheduler;
-import dev.mckelle.gui.api.session.IViewSession;
 import dev.mckelle.gui.api.state.BooleanRef;
 import dev.mckelle.gui.api.state.BooleanState;
 import dev.mckelle.gui.api.state.IntegerRef;
@@ -16,7 +15,7 @@ import dev.mckelle.gui.api.state.LongState;
 import dev.mckelle.gui.api.state.Ref;
 import dev.mckelle.gui.api.state.State;
 import dev.mckelle.gui.api.state.StateSupplier;
-import dev.mckelle.gui.api.state.effect.Effect;
+import dev.mckelle.gui.core.spi.ViewSession;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,7 +63,7 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
     private final D props;
     private final Scheduler scheduler;
     private final Runnable schedule;
-    private final IViewSession<V, D> instance;
+    private final ViewSession<V, D> instance;
     private final Deque<String> pathStack = new ArrayDeque<>();
     private final Map<String, Integer> overlayCounters = new HashMap<>();
 
@@ -80,12 +79,7 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
      * @param props       optional properties passed to the view
      * @param scheduler   the scheduler for managing tasks
      * @param instance    the view session being rendered
-     * @param renderables map to store renderable items
-     * @param clicks      map to store click handlers
-     * @param stateMap    map to store state objects
-     * @param effectMap   map to star effect objects
-     * @param refMap      map to store ref objects
-     * @param visited     set to track visited paths
+     * @param renderState opaque reconciliation state for this render
      * @param schedule    callback to request updates
      * @param width       width of the root inventory grid (columns)
      * @param height      height of the root inventory grid (rows)
@@ -93,13 +87,8 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
     public RootRenderContext(
         @Nullable final D props,
         @NotNull final Scheduler scheduler,
-        @NotNull final IViewSession<V, D> instance,
-        @NotNull final Map<Integer, ViewRenderable> renderables,
-        @NotNull final Map<Integer, ClickHandler<V, C>> clicks,
-        @NotNull final Map<String, List<State<?>>> stateMap,
-        @NotNull final Map<String, List<Ref<?>>> refMap,
-        @NotNull final Map<String, List<Effect>> effectMap,
-        @NotNull final Set<String> visited,
+        @NotNull final ViewSession<V, D> instance,
+        @NotNull final RenderContextState<V, C> renderState,
         @NotNull final Runnable schedule,
         final int width,
         final int height
@@ -107,12 +96,12 @@ public abstract class RootRenderContext<V, D, C extends IClickContext<V>> implem
         this.props = props;
         this.scheduler = scheduler;
         this.instance = instance;
-        this.renderables = renderables;
-        this.clicks = clicks;
-        this.stateMap = stateMap;
-        this.refMap = refMap;
-        this.effectMap = effectMap;
-        this.visited = visited;
+        this.renderables = renderState.renderables();
+        this.clicks = renderState.clicks();
+        this.stateMap = renderState.states();
+        this.refMap = renderState.refs();
+        this.effectMap = renderState.effects();
+        this.visited = renderState.visited();
         this.schedule = schedule;
         this.width = width;
         this.height = height;

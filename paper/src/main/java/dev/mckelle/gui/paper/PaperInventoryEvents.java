@@ -223,7 +223,7 @@ final class PaperInventoryEvents implements Listener {
 
             // Fire onChange for each slot, then fire onBatchChange
             // Wrap in batch to coalesce any state changes made during callbacks
-            playerSession.reconciler.batch(() -> {
+            playerSession.runtime.batch(() -> {
                 for (final ChangeEvent changeEvent : changeEvents) {
                     final EditableSlot editableSlot = affectedSlots.get(changeEvent.slot());
                     final var onChange = editableSlot.onChange();
@@ -291,7 +291,7 @@ final class PaperInventoryEvents implements Listener {
             final Map<EditableSlot, List<ChangeEvent>> changesBySlot = new HashMap<>();
 
             // Wrap onChange callbacks in batch to coalesce state changes
-            playerSession.reconciler.batch(() -> {
+            playerSession.runtime.batch(() -> {
                 for (final Map.Entry<Integer, ItemStack> entry : afterState.entrySet()) {
                     final int slotIndex = entry.getKey();
 
@@ -412,7 +412,7 @@ final class PaperInventoryEvents implements Listener {
             final Map<EditableSlot, List<ChangeEvent>> changesBySlot = new HashMap<>();
 
             // Wrap onChange callbacks in batch to coalesce state changes
-            playerSession.reconciler.batch(() -> {
+            playerSession.runtime.batch(() -> {
                 for (final var entry : afterState.entrySet()) {
                     final int slotIndex = entry.getKey();
                     final ItemStack beforeStack = beforeState.get(slotIndex);
@@ -502,7 +502,7 @@ final class PaperInventoryEvents implements Listener {
         if (clickHandler == null) {
             return;
         }
-        playerSession.reconciler.batch(() -> {
+        playerSession.runtime.batch(() -> {
             clickHandler.accept(new ClickContext(player, event));
         });
     }
@@ -635,7 +635,7 @@ final class PaperInventoryEvents implements Listener {
             );
 
         // Wrap onChange callbacks in batch to coalesce state changes
-        session.reconciler.batch(() -> {
+        session.runtime.batch(() -> {
             for (final ChangeEvent changeEvent : changeEvents) {
                 final EditableSlot editableSlot = affectedSlots.get(changeEvent.slot());
                 final var onChange = editableSlot.onChange();
@@ -804,7 +804,7 @@ final class PaperInventoryEvents implements Listener {
             new VirtualContainerViewComponent.SnapshotHandleImpl(editableSlot.handleRef().get(), snapshot)
         );
 
-        playerSession.reconciler.batch(() -> {
+        playerSession.runtime.batch(() -> {
             if (editableSlot.onChange() != null) {
                 editableSlot.onChange().accept(changeEvent);
             }

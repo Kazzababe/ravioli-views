@@ -1,9 +1,9 @@
 package dev.mckelle.gui.paper;
 
 import dev.mckelle.gui.api.interaction.ClickHandler;
-import dev.mckelle.gui.api.reconciliation.Patch;
 import dev.mckelle.gui.api.render.ViewRenderable;
 import dev.mckelle.gui.core.AbstractInventoryRenderer;
+import dev.mckelle.gui.core.render.Patch;
 import dev.mckelle.gui.paper.component.container.VirtualContainerViewComponent;
 import dev.mckelle.gui.paper.context.ClickContext;
 import dev.mckelle.gui.paper.view.View;
@@ -31,7 +31,7 @@ import java.util.UUID;
  *
  * @param <D> the type of data/props passed to views
  */
-public final class PaperInventoryRenderer<D> extends AbstractInventoryRenderer<Player, D, ItemStack, View<D>> {
+final class PaperInventoryRenderer<D> extends AbstractInventoryRenderer<Player, D, ItemStack, View<D>> {
     private static final NamespacedKey VIEW_ITEM_KEY = new NamespacedKey("ravioli-views", "view-item");
 
     private final InventoryType inventoryType;
@@ -94,7 +94,7 @@ public final class PaperInventoryRenderer<D> extends AbstractInventoryRenderer<P
      * @param props   the optional properties for the new root view; may be null
      * @return the new {@link ViewSession} associated with this renderer
      */
-    public @NotNull ViewSession<D> remount(@NotNull final View<D> newRoot, @Nullable final D props) {
+    @NotNull ViewSession<D> remount(@NotNull final View<D> newRoot, @Nullable final D props) {
         final Inventory inventory = this.session.inventory();
         final Player viewer = this.session.getViewer();
 

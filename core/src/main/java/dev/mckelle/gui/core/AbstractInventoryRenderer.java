@@ -1,12 +1,9 @@
 package dev.mckelle.gui.core;
 
 import dev.mckelle.gui.api.ViewBase;
-import dev.mckelle.gui.api.reconciliation.Patch;
-import dev.mckelle.gui.api.render.Renderer;
 import dev.mckelle.gui.api.render.ViewRenderable;
-import dev.mckelle.gui.api.schedule.Scheduler;
-import dev.mckelle.gui.api.session.IViewSession;
-import org.jetbrains.annotations.MustBeInvokedByOverriders;
+import dev.mckelle.gui.core.render.Patch;
+import dev.mckelle.gui.core.spi.Renderer;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -29,18 +26,6 @@ public abstract class AbstractInventoryRenderer<V, D, K, V2 extends ViewBase<V, 
     }
 
     /**
-     * Unmounts a view session by cancelling all associated scheduled tasks.
-     * This method must be called by overriding implementations.
-     *
-     * @param session the session to unmount
-     */
-    @Override
-    @MustBeInvokedByOverriders
-    public void unmount(@NotNull final IViewSession<V, D> session) {
-        session.getSchedulerTasks().forEach(Scheduler.TaskHandle::cancel);
-    }
-
-    /**
      * Applies a patch of changes to the inventory.
      * This method processes the differences and calls the appropriate
      * abstract methods for setting or clearing items.
@@ -48,7 +33,6 @@ public abstract class AbstractInventoryRenderer<V, D, K, V2 extends ViewBase<V, 
      * @param patch the patch containing the changes to apply
      */
     @Override
-    @MustBeInvokedByOverriders
     public void apply(@NotNull final Patch patch) {
         for (final Patch.Diff diff : patch.diffs()) {
             if (diff instanceof final Patch.Set set) {
