@@ -1,4 +1,4 @@
-package dev.mckelle.gui.paper.component.container.virtual.data;
+package dev.mckelle.gui.core.component.virtual.data;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;

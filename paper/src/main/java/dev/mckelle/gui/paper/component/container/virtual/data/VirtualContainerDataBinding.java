@@ -1,5 +1,6 @@
 package dev.mckelle.gui.paper.component.container.virtual.data;
 
+import dev.mckelle.gui.core.component.virtual.data.VirtualContainerDataSource;
 import dev.mckelle.gui.paper.component.container.VirtualContainerViewComponent.BatchChangeEvent;
 import dev.mckelle.gui.paper.component.container.VirtualContainerViewComponent.Handle;
 import org.bukkit.inventory.ItemStack;
