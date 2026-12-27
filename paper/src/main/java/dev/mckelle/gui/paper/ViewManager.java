@@ -189,25 +189,10 @@ public final class ViewManager {
         standardView.init(init);
 
         final InventoryType requestedType = init.getType();
-        final int width;
-        final int height;
-
-        switch (requestedType) {
-            case HOPPER -> {
-                width = 5;
-                height = 1;
-            }
-            case DISPENSER, DROPPER, CRAFTER -> {
-                width = 3;
-                height = 3;
-            }
-            case CHEST -> {
-                width = 9;
-                height = Math.max(1, Math.min(init.getSize(), 6));
-            }
-            default -> throw new IllegalArgumentException("Unsupported inventory type " + requestedType);
-        }
-        final int slots = width * height;
+        final InventoryDimensions dimensions = InventoryDimensions.forType(requestedType, init.getSize());
+        final int width = dimensions.width();
+        final int height = dimensions.height();
+        final int slots = dimensions.slots();
         // Attempt to reuse the existing inventory if compatible (same type and size)
         final PlayerViewSession<?> existing = this.sessions.get(player.getUniqueId());
 
@@ -315,8 +300,8 @@ public final class ViewManager {
                         requestUpdateFn,
                         session.inventory(),
                         ViewManager.this.plugin,
-                        9,
-                        session.inventory().getSize() / 9
+                        width,
+                        height
                     );
                 }
             },
