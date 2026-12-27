@@ -168,3 +168,67 @@ jreleaser {
 tasks.named<Delete>("clean") {
     delete(fileTree("target/staging-deploy"))
 }
+
+val moduleBoundaryRules = mapOf(
+    project(":api") to listOf(
+        "dev.mckelle.gui.core.",
+        "dev.mckelle.gui.paper.",
+        "org.bukkit.",
+        "io.papermc.",
+        "com.destroystokyo.paper.",
+        "net.minestom."
+    ),
+    project(":core") to listOf(
+        "dev.mckelle.gui.paper.",
+        "org.bukkit.",
+        "io.papermc.",
+        "com.destroystokyo.paper.",
+        "net.minestom."
+    )
+)
+
+val verifyModuleBoundaries by tasks.registering {
+    group = "verification"
+    description = "Verifies that API and core do not depend on platform implementations."
+
+    val sourceTrees = moduleBoundaryRules.keys.map { module ->
+        module.fileTree("src/main/java") {
+            include("**/*.java")
+        }
+    }
+
+    inputs.files(sourceTrees)
+
+    doLast {
+        val violations = mutableListOf<String>()
+
+        moduleBoundaryRules.forEach { (module, forbiddenPackages) ->
+            module.fileTree("src/main/java") {
+                include("**/*.java")
+            }.files.sorted().forEach { sourceFile ->
+                val source = sourceFile.readText()
+
+                forbiddenPackages.forEach { forbiddenPackage ->
+                    if (source.contains("import $forbiddenPackage")
+                        || source.contains("import static $forbiddenPackage")) {
+                        violations.add(
+                            "${module.path}:${sourceFile.relativeTo(module.projectDir)} imports $forbiddenPackage"
+                        )
+                    }
+                }
+            }
+        }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "Module boundary violations:\n${violations.joinToString("\n") { " - $it" }}"
+            )
+        }
+    }
+}
+
+subprojects {
+    tasks.named("check") {
+        dependsOn(rootProject.tasks.named("verifyModuleBoundaries"))
+    }
+}
