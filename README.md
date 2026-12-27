@@ -11,11 +11,11 @@ For detailed guides, tutorials, and API references, please see the [**wiki
 
 ## 📚 Modules
 
-| Module    | Coordinates                       | What it contains                                                               |
-|-----------|-----------------------------------|--------------------------------------------------------------------------------|
-| **API**   | `dev.mckelle:ravioli-views-api`   | Public interfaces, annotations, and functional types. Stable across versions.  |
-| **Core**  | `dev.mckelle:ravioli-views-core`  | Diff engine, hooks, state management, and shared utilities.                    |
-| **Paper** | `dev.mckelle:ravioli-views-paper` | Paper‑specific event listeners and helpers that wire the Core into the server. |
+| Module    | Coordinates                       | What it contains                                                                        |
+|-----------|-----------------------------------|-----------------------------------------------------------------------------------------|
+| **API**   | `dev.mckelle:ravioli-views-api`   | Platform-neutral contracts used by views and components.                                |
+| **Core**  | `dev.mckelle:ravioli-views-core`  | Shared runtime, reconciliation, hooks, builders, data sources, and platform adapter SPI. |
+| **Paper** | `dev.mckelle:ravioli-views-paper` | Bukkit/Paper lifecycle, inventory events, renderables, and thin component facades.       |
 
 *(All modules are available on Maven Central—badge above always shows the latest released version.)*
 
@@ -32,7 +32,7 @@ repositories {
 
 // Only the platform specific dependency is required
 dependencies {
-    implementation("dev.mckelle:ravioli-views-paper:1.1.18")
+    implementation("dev.mckelle:ravioli-views-paper:2.0.0")
 }
 ```
 
@@ -45,7 +45,7 @@ repositories {
 
 // Only the platform specific dependency is required
 dependencies {
-    implementation 'dev.mckelle:ravioli-views-paper:1.1.18'
+    implementation 'dev.mckelle:ravioli-views-paper:2.0.0'
 }
 ```
 
@@ -56,11 +56,20 @@ dependencies {
 <dependency>
     <groupId>dev.mckelle</groupId>
     <artifactId>ravioli-views-paper</artifactId>
-    <version>1.1.18</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
 > **Tip** The version in the snippets should match the number in the badge above.
+
+## 2.0 module changes
+
+Version 2.0 makes the platform boundary explicit. Reconciliation types, renderer/session SPI,
+and virtual-container data sources now live in Core. Paper's layout and pagination builders keep
+their existing entry points, but delegate their shared behavior to Core instead of maintaining
+duplicate implementations.
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for ownership rules and package-migration details.
 
 ---
 

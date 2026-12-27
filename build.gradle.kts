@@ -10,7 +10,7 @@ plugins {
 
 allprojects {
     group = "dev.mckelle"
-    version = "1.1.32"
+    version = "2.0.0"
 }
 
 val projectName = "Ravioli Views"
