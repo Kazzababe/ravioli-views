@@ -10,9 +10,7 @@ publishing {
     publications {
         create<MavenPublication>("mavenJava") {
             artifactId = "ravioli-views-core"
-
-            artifact(tasks.sourcesJar)
-            artifact(tasks.javadocJar)
+            from(components["java"])
         }
     }
 }

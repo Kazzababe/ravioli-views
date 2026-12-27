@@ -1,10 +1,12 @@
+plugins {
+    `java-library`
+}
+
 publishing {
     publications {
         create<MavenPublication>("mavenJava") {
             artifactId = "ravioli-views-api"
-
-            artifact(tasks.sourcesJar)
-            artifact(tasks.javadocJar)
+            from(components["java"])
         }
     }
 }
